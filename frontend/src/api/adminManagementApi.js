@@ -30,47 +30,52 @@ export const updateAdminStatus = async (id, status) => {
   return response.data
 }
 
+export const assignCompanies = async (id, companyIds) => {
+  const response = await api.patch(`/super-admin/admins/${id}/companies`, { companyIds })
+  return response.data
+}
+
+export const assignRoleToAdmin = async (id, role) => {
+  const response = await api.patch(`/super-admin/admins/${id}/role`, { role })
+  return response.data
+}
+
 export const resetAdminPassword = async (id, password) => {
   const response = await api.patch(`/super-admin/admins/${id}/reset-password`, { password })
   return response.data
 }
 
-export const assignCompanies = async (id, companyIds) => {
-  const response = await api.patch(`/super-admin/company-admins/${id}/assign-companies`, { companyIds })
+export const fetchRoles = async () => {
+  const response = await api.get('/super-admin/admins/roles')
+  return response.data
+}
+
+export const createRole = async (payload) => {
+  const response = await api.post('/super-admin/admins/roles', payload)
+  return response.data
+}
+
+export const updateRolePermissions = async (id, permissions) => {
+  const response = await api.put(`/super-admin/admins/roles/${id}/permissions`, { permissions })
   return response.data
 }
 
 export const fetchTenantCompanies = async () => {
   const response = await api.get('/super-admin/companies/dropdown')
-  return response.data
+  const payload = response.data || {}
+  return {
+    ...payload,
+    companies: payload.companies || payload.items || []
+  }
 }
 
 export const fetchAccessLogs = async () => {
-  const response = await api.get('/super-admin/admin-logs/access')
+  const response = await api.get('/super-admin/admins/logs/activity')
   return response.data
 }
 
 export const fetchActivityLogs = async () => {
-  const response = await api.get('/super-admin/admin-logs/activity')
+  const response = await api.get('/super-admin/admins/logs/activity')
   return response.data
 }
 
-export const fetchRoles = async () => {
-  const response = await api.get('/super-admin/roles')
-  return response.data
-}
-
-export const createRole = async (payload) => {
-  const response = await api.post('/super-admin/roles', payload)
-  return response.data
-}
-
-export const updateRolePermissions = async (id, permissions) => {
-  const response = await api.put(`/super-admin/roles/${id}/permissions`, { permissions })
-  return response.data
-}
-
-export const assignRoleToAdmin = async (adminId, role) => {
-  const response = await api.patch('/super-admin/assign-role', { adminId, role })
-  return response.data
-}

@@ -327,7 +327,7 @@ function CompanyAdminPayrollPage() {
   }
 
   return (
-    <section className="section-layout">
+    <section className="section-layout company-admin-payroll-page">
       <PageHeader
         title="Payroll"
         description="Generate, review, and finalize payroll records with payslip access."
@@ -338,7 +338,7 @@ function CompanyAdminPayrollPage() {
 
       {toast ? <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div> : null}
 
-      <div className="stats-grid">
+      <div className="stats-grid premium-stats-grid">
         {cards.map((card) => <StatCard key={card.title} title={card.title} value={card.value} trend={card.trend} />)}
       </div>
 
@@ -401,11 +401,11 @@ function CompanyAdminPayrollPage() {
                     <td><span className={`badge badge-${row.status}`}>{row.status}</span></td>
                     <td>
                       <div className="table-actions">
-                        <button className="text-btn" onClick={() => openEdit(row)}>Edit</button>
-                        <button className="text-btn" onClick={() => openHistory(row)}>History</button>
-                        <button className="text-btn" onClick={() => openPayslip(row)}>View Payslip</button>
-                        <button className="text-btn" onClick={() => downloadPayslip(row)}><Download size={13} /> Download</button>
-                        {row.status !== 'paid' ? <button className="text-btn" onClick={() => markPaid(row)}>Mark as Paid</button> : null}
+                        <button className="text-btn action-edit" onClick={() => openEdit(row)}>Edit</button>
+                        <button className="text-btn action-view" onClick={() => openHistory(row)}>History</button>
+                        <button className="text-btn action-assign" onClick={() => openPayslip(row)}>View Payslip</button>
+                        <button className="text-btn action-toggle" onClick={() => downloadPayslip(row)}><Download size={13} /> Download</button>
+                        {row.status !== 'paid' ? <button className="text-btn action-delete" onClick={() => markPaid(row)}>Mark as Paid</button> : null}
                       </div>
                     </td>
                   </tr>

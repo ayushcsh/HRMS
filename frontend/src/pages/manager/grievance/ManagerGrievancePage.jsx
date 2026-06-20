@@ -265,7 +265,7 @@ function ManagerGrievancePage({ portalLabel = 'Manager Portal', title = 'Grievan
   }, [rows])
 
   return (
-    <section className="section-layout">
+    <section className="section-layout grievance-module-page">
       <PageHeader
         title={title}
         description={description}

@@ -324,7 +324,7 @@ function CompanyAdminLeavesPage() {
   }, [createForm.startDate, createForm.endDate])
 
   return (
-    <section className="section-layout">
+    <section className="section-layout company-admin-leaves-page">
       <PageHeader
         title="Leaves"
         description="Review leave requests, approve/reject actions, and manage company leave policy."
@@ -335,7 +335,7 @@ function CompanyAdminLeavesPage() {
 
       {toast ? <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div> : null}
 
-      <div className="stats-grid">
+      <div className="stats-grid premium-stats-grid">
         {cards.map((card) => <StatCard key={card.title} title={card.title} value={card.value} trend={card.trend} />)}
       </div>
 

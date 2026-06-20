@@ -16,11 +16,7 @@ function CompanyAdminModulePage({ moduleName }) {
 
   return (
     <section className="section-layout">
-      <PageHeader
-        title={moduleName}
-        description="Authenticated workspace for role-specific modules."
-        breadcrumb={['Company Portal', moduleName]}
-      />
+      <PageHeader title={moduleName} />
 
       <div className="panel">
         <div className="panel-head"><h3>Profile Context</h3></div>

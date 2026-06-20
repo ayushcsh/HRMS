@@ -19,6 +19,7 @@ function DataTable({
   deleteLabel = 'Delete',
   defaultSortKey = '',
   defaultSortDirection = 'asc',
+  hideEmptyState = false,
   emptyTitle,
   emptyDescription
 }) {
@@ -61,6 +62,10 @@ function DataTable({
     if (!sortableColumnMap[key]) return null
     if (sortConfig.key !== key) return <ArrowUpDown size={14} />
     return sortConfig.direction === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />
+  }
+
+  if (!loading && rows.length === 0 && hideEmptyState) {
+    return null
   }
 
   if (!loading && rows.length === 0) {

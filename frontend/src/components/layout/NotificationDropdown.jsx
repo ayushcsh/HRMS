@@ -156,8 +156,10 @@ function NotificationDropdown({ role = 'super_admin', viewAllPath = '', viewAllL
   const [open, setOpen] = useState(false)
   const [menuStyle, setMenuStyle] = useState({})
   const [notifications, setNotifications] = useState([])
+  const [popupNotification, setPopupNotification] = useState(null)
   const wrapRef = useRef(null)
   const menuRef = useRef(null)
+  const popupTimerRef = useRef(null)
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -199,10 +201,24 @@ function NotificationDropdown({ role = 'super_admin', viewAllPath = '', viewAllL
         read: false
       }
       setNotifications((current) => [nextNotification, ...current])
+      setPopupNotification(nextNotification)
     }
     window.addEventListener('hrms:notification-push', onPushNotification)
     return () => window.removeEventListener('hrms:notification-push', onPushNotification)
   }, [role, viewAllPath])
+
+  useEffect(() => {
+    if (!popupNotification) return undefined
+    if (popupTimerRef.current) clearTimeout(popupTimerRef.current)
+    popupTimerRef.current = setTimeout(() => {
+      setPopupNotification(null)
+      popupTimerRef.current = null
+    }, 3200)
+    return () => {
+      if (popupTimerRef.current) clearTimeout(popupTimerRef.current)
+      popupTimerRef.current = null
+    }
+  }, [popupNotification])
 
   useEffect(() => {
     const onDocClick = (event) => {
@@ -248,6 +264,7 @@ function NotificationDropdown({ role = 'super_admin', viewAllPath = '', viewAllL
 
   const unreadCount = useMemo(() => notifications.filter((item) => !item.read).length, [notifications])
   const unreadLabel = unreadCount > 9 ? '9+' : String(unreadCount)
+  const PopupIcon = popupNotification ? (notificationIcons[popupNotification.type] || Info) : null
 
   const markAllRead = () => {
     setNotifications((current) => current.map((item) => ({ ...item, read: true })))
@@ -336,6 +353,26 @@ function NotificationDropdown({ role = 'super_admin', viewAllPath = '', viewAllL
     document.body
   ) : null
 
+  const popup = popupNotification ? createPortal((
+    <div className={`notification-popup notification-popup-${popupNotification.type || 'info'}`}>
+      <div className="notification-popup-icon">
+        <PopupIcon size={18} />
+      </div>
+      <div className="notification-popup-copy">
+        <strong>{popupNotification.title}</strong>
+        <span>{popupNotification.message}</span>
+      </div>
+      <button
+        type="button"
+        className="notification-popup-close"
+        onClick={() => setPopupNotification(null)}
+        aria-label="Dismiss notification"
+      >
+        <X size={14} />
+      </button>
+    </div>
+  ), document.body) : null
+
   return (
     <div className="notification-dropdown" ref={wrapRef}>
       <button
@@ -350,6 +387,7 @@ function NotificationDropdown({ role = 'super_admin', viewAllPath = '', viewAllL
         {unreadCount > 0 ? <span className="notification-trigger-badge">{unreadLabel}</span> : null}
       </button>
       {dropdownMenu}
+      {popup}
     </div>
   )
 }

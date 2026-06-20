@@ -616,13 +616,12 @@ function ManagerAttendancePage({
               <FilterDropdown label="Status" value={status} onChange={setStatus} options={statusOptions} />
             </div>
 
-            <div className="actions-row" style={{ marginTop: 10 }}>
-              <Button variant="ghost" onClick={loadData}>Filter</Button>
-              <Button variant="ghost" onClick={onReset}>Reset Filter</Button>
-              <Button variant="ghost" onClick={loadData}><RefreshCw size={14} /> Refresh</Button>
-              <Button variant="ghost" onClick={() => setToast({ type: 'success', message: 'Report generated' })}>Generate Report</Button>
-              <Button variant="ghost" onClick={() => exportPdf(activeTab === 'Attendance Alerts' ? filteredAlertRows : activeTab === 'Attendance Reports' ? filteredReportRows : displayRows, 'attendance-report')}><Download size={14} /> Download PDF</Button>
-              <Button variant="ghost" onClick={() => exportExcel(activeTab === 'Attendance Alerts' ? filteredAlertRows : activeTab === 'Attendance Reports' ? filteredReportRows : displayRows, 'attendance-report')}><Download size={14} /> Download Excel</Button>
+            <div className="actions-row reports-actions-row attendance-actions-toolbar" style={{ marginTop: 10 }}>
+              <Button variant="ghost" className="toolbar-btn toolbar-btn-reset" onClick={onReset}>Reset Filter</Button>
+              <Button variant="ghost" className="toolbar-btn toolbar-btn-refresh" onClick={loadData}><RefreshCw size={14} /> Refresh</Button>
+              <Button className="toolbar-btn toolbar-btn-primary-action" onClick={() => setToast({ type: 'success', message: 'Report generated' })}>Generate Report</Button>
+              <Button variant="ghost" className="toolbar-btn toolbar-btn-download" onClick={() => exportPdf(activeTab === 'Attendance Alerts' ? filteredAlertRows : activeTab === 'Attendance Reports' ? filteredReportRows : displayRows, 'attendance-report')}><Download size={14} /> Download PDF</Button>
+              <Button variant="ghost" className="toolbar-btn toolbar-btn-download" onClick={() => exportExcel(activeTab === 'Attendance Alerts' ? filteredAlertRows : activeTab === 'Attendance Reports' ? filteredReportRows : displayRows, 'attendance-report')}><Download size={14} /> Download Excel</Button>
             </div>
           </div>
 

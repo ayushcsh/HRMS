@@ -232,7 +232,7 @@ function ManagerComplaintBoxPage({ portalLabel = 'Manager Portal', title = 'Comp
   }, [rows])
 
   return (
-    <section className="section-layout">
+    <section className={`section-layout ${scope === 'admin' ? 'company-admin-complaint-page' : 'manager-complaint-page'}`}>
       <PageHeader
         title={title}
         description={description}

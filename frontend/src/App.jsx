@@ -7,7 +7,7 @@ const safeLazy = (importer) => lazy(async () => {
     return await importer()
   }
 })
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { navItems } from './data/dashboardData'
 import AppErrorBoundary from './components/ui/AppErrorBoundary'
 import ProtectedRoute from './routes/ProtectedRoute'
@@ -17,6 +17,14 @@ import AdminLayout from './routes/AdminLayout'
 import HrLayout from './routes/HrLayout'
 import ManagerLayout from './routes/ManagerLayout'
 import RoleBasedRedirect from './routes/RoleBasedRedirect'
+
+const slugify = (value) =>
+  String(value || '')
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/\//g, '-')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
 
 const LoginPage = safeLazy(() => import('./pages/LoginPage'))
 const SectionPage = safeLazy(() => import('./pages/sections/SectionPage'))
@@ -78,6 +86,17 @@ const ManagerPayrollViewPage = safeLazy(() => import('./pages/manager/ManagerPay
 const PremiumCRMPage = safeLazy(() => import('./pages/PremiumCRMPage'))
 const ProfileWorkspacePage = safeLazy(() => import('./pages/common/ProfileWorkspacePage'))
 
+const adminManagementModule = navItems.find((module) => module.label === 'Admin Management')
+const adminManagementPageBySlug = new Map(
+  (adminManagementModule?.children || []).map((child) => [slugify(child.label), child.label])
+)
+
+function AdminManagementChildRoute() {
+  const { pageSlug } = useParams()
+  const page = adminManagementPageBySlug.get(pageSlug) || 'Admin Management'
+  return <SectionPage module="Admin Management" page={page} />
+}
+
 function App() {
   return (
     <AppErrorBoundary>
@@ -112,7 +131,12 @@ function App() {
               <Route key={module.path} path={module.path} element={<SectionPage module={module.label} />} />
             ))}
 
+            <Route path="/super-admin/admin-management/:pageSlug" element={<AdminManagementChildRoute />} />
+
             {navItems.flatMap((module) =>
+              module.label === 'Admin Management'
+                ? []
+                :
               module.children.map((page) => (
                 <Route key={page.path} path={page.path} element={<SectionPage module={module.label} page={page.label} />} />
               ))

@@ -24,15 +24,7 @@ const workspaceGroupsByModule = {
   'Admin Management': [
     {
       title: 'Administration',
-      items: ['Admin Management', 'Role Assignment', 'Permission Control']
-    },
-    {
-      title: 'Security',
-      items: ['Reset Password', 'Account Lock/Unlock']
-    },
-    {
-      title: 'Audit',
-      items: ['Admin Access Logs', 'Admin Activity Tracking']
+      items: ['Admin Management', 'Reset Password', 'Admin Logs']
     }
   ],
   'Subscription & Billing': [
@@ -96,16 +88,16 @@ const workspaceGroupsByModule = {
   Integrations: [
     {
       title: 'Identity & Collaboration',
-      items: ['Google Workspace', 'Microsoft 365', 'Slack', 'Zoom', 'Teams']
+      items: ['Biometric Devices', 'Zoom']
     },
     {
       title: 'Finance & Messaging',
-      items: ['Payment Gateway', 'Accounting Software', 'Email Integration', 'SMS Gateway', 'WhatsApp API']
+      items: ['Email Integration', 'WhatsApp API']
     },
     {
       title: 'Devices & APIs',
-      items: ['Biometric Devices', 'Maps API', 'Webhooks', 'Third-party Marketplace']
-    }
+      items: ['Maps API', 'Webhooks']
+    },
   ],
   'AI Center': [
     {
@@ -160,20 +152,6 @@ const workspaceGroupsByModule = {
     }
   ]
 }
-
-const auditLogFilterLabels = new Set([
-  'Login Logs',
-  'User Activity Logs',
-  'Company Activity Logs',
-  'Admin Activity Logs',
-  'API Logs',
-  'Security Logs',
-  'Configuration Changes',
-  'Permission Changes',
-  'Billing Logs',
-  'Device Logs',
-  'Export Logs'
-])
 
 const getIsMobileViewport = () => {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
@@ -291,9 +269,6 @@ function SuperAdminLayout() {
     modulesWithOwnTopNav.has(activeModule?.label || '') ||
     hideWorkspacePrefixes.some((prefix) => pathname.startsWith(prefix))
   const hideSubmoduleNavInLayout = hideWorkspaceNavInLayout
-  const collapseWorkspaceGroupsToSingleRow =
-    activeModule?.label === 'Audit & Security' ||
-    activeModule?.label === 'System Settings'
 
   return (
     <div className={`app-shell super-admin-shell ${moduleClass} ${isSidebarCollapsed && !isMobile ? 'sidebar-collapsed' : ''}`}>
@@ -309,7 +284,7 @@ function SuperAdminLayout() {
         <Navbar />
         <Breadcrumb />
 
-        {showWorkspaceNav && !hideWorkspaceNavInLayout && !collapseWorkspaceGroupsToSingleRow ? (
+        {showWorkspaceNav && !hideWorkspaceNavInLayout ? (
           <div className="workspace-nav" aria-label="Workspace section navigation">
             {showGroupedNav
               ? workspaceGroups.map((group, index) => {
@@ -337,22 +312,7 @@ function SuperAdminLayout() {
         ) : null}
 
         <div className="page-content">
-          {showWorkspaceNav && !hideWorkspaceNavInLayout && !hideSubmoduleNavInLayout && collapseWorkspaceGroupsToSingleRow ? (
-            <div className={`workspace-subnav ${activeModule?.label === 'Audit & Security' ? 'audit-security-subnav' : ''}`} aria-label="Sub-module navigation">
-              {activeModule.children
-                .filter((child) => (activeModule?.label === 'Audit & Security' ? !auditLogFilterLabels.has(child.label) : true))
-                .map((child) => (
-                <NavLink
-                  key={child.path}
-                  to={child.path}
-                  className={({ isActive }) => `workspace-nav-chip ${isActive ? 'active' : ''}`}
-                >
-                  {child.label}
-                </NavLink>
-              ))}
-            </div>
-          ) : null}
-          {showWorkspaceNav && !hideWorkspaceNavInLayout && !hideSubmoduleNavInLayout && !collapseWorkspaceGroupsToSingleRow && showGroupedNav && activeGroup?.children?.length ? (
+          {showWorkspaceNav && !hideWorkspaceNavInLayout && !hideSubmoduleNavInLayout && showGroupedNav && activeGroup?.children?.length ? (
             <div className="workspace-subnav" aria-label="Sub-module navigation">
               {activeGroup.children.map((child) => (
                 <NavLink

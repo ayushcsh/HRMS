@@ -334,16 +334,6 @@ function ManagerDashboardPage() {
         </>
       ) : null}
 
-      {!isMyDashboard ? <motion.div className="panel dashboard-header-actions" {...reveal}>
-        <div className="header-tagline">
-          <h3>Team Command Center</h3>
-          <p>All metrics are scoped to employees assigned to you.</p>
-        </div>
-        <div className="actions-row">
-          <Button variant="ghost" onClick={loadDashboard}><RefreshCw size={14} /> Refresh</Button>
-        </div>
-      </motion.div> : null}
-
       {!isMyDashboard && error ? (
         <div className="panel dashboard-error-card">
           <div>

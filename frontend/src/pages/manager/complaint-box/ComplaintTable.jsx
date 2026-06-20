@@ -82,8 +82,8 @@ function ComplaintTable({ rows = [], loading = false, onView, onEdit, onWithdraw
                   <div className="table-actions">
                     <button className="text-btn action-view" onClick={() => onView?.(row)}>View</button>
                     {canManage ? <button className="text-btn action-edit" onClick={() => onEdit?.(row)}>Edit</button> : null}
-                    {canManage ? <button className="text-btn danger" onClick={() => onWithdraw?.(row)}>Withdraw</button> : null}
-                    {canManage ? <button className="text-btn danger action-delete" onClick={() => onDelete?.(row)}>Delete</button> : null}
+                    {canManage ? <button className="text-btn action-toggle" onClick={() => onWithdraw?.(row)}>Withdraw</button> : null}
+                    {canManage ? <button className="text-btn action-delete" onClick={() => onDelete?.(row)}>Delete</button> : null}
                   </div>
                 </td>
               </tr>

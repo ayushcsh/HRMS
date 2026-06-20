@@ -345,12 +345,12 @@ function CompanyAdminAttendancePage() {
   }
 
   return (
-    <section className="section-layout">
+    <section className="section-layout company-admin-attendance-page">
       <PageHeader
         title={isHrRoute ? 'Attendance' : 'Attendance'}
         description={isHrRoute ? 'Track your attendance and manage employee attendance records.' : 'Track daily and monthly attendance with manual marking and updates.'}
         breadcrumb={isHrRoute ? ['HR Portal', 'Attendance'] : ['Company Admin', 'Attendance']}
-        primaryActionLabel={!isHrRoute || attendanceView === 'employee' ? 'Mark Attendance' : ''}
+        primaryActionLabel={!isHrRoute || attendanceView === 'employee' ? 'Edit Attendance' : ''}
         onPrimaryAction={!isHrRoute || attendanceView === 'employee' ? openManual : undefined}
       />
 
@@ -367,7 +367,7 @@ function CompanyAdminAttendancePage() {
 
       {!isHrRoute || attendanceView === 'employee' ? (
         <>
-      <div className="stats-grid">
+      <div className="stats-grid premium-stats-grid">
         {cards.map((card) => <StatCard key={card.title} title={card.title} value={card.value} trend={card.trend} />)}
       </div>
 
@@ -416,7 +416,7 @@ function CompanyAdminAttendancePage() {
         ) : displayedRows.length === 0 ? (
           <EmptyState title="No attendance records" description="Mark attendance manually or adjust filters." />
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap attendance-records-table">
             <table>
               <thead>
                 <tr>
@@ -442,7 +442,7 @@ function CompanyAdminAttendancePage() {
                     <td><span className={`badge badge-${row.status}`}>{row.status}</span></td>
                     <td>
                       <div className="table-actions">
-                        <button className="text-btn" onClick={() => openEdit(row)}>Edit</button>
+                        <button className="text-btn action-edit" onClick={() => openEdit(row)}>Edit</button>
                       </div>
                     </td>
                   </tr>
@@ -476,7 +476,7 @@ function CompanyAdminAttendancePage() {
             </div>
           </div>
 
-          <div className="stats-grid">
+          <div className="stats-grid premium-stats-grid">
             <StatCard title="Present" value={String(summaryMonthly?.present || 0)} trend={`Month ${yearFilter}-${monthFilter}`} />
             <StatCard title="Late" value={String(summaryMonthly?.late || 0)} trend="Late check-ins" />
             <StatCard title="Half Day" value={String(summaryMonthly?.halfDay || 0)} trend="Short hours" />

@@ -426,87 +426,46 @@ function ProfileWorkspacePage({
     { label: 'Last Login', value: profile?.lastLogin || '-' }
   ]
 
-  if (loading) {
-    return (
-      <section className="section-layout profile-workspace">
-        <PageHeader title={title} description={description} breadcrumb={breadcrumb} />
-        <div className="panel"><LoadingSkeleton rows={8} /></div>
-      </section>
-    )
-  }
-
-  if (!profile) {
-    return (
-      <section className="section-layout profile-workspace">
-        <PageHeader title={title} description={description} breadcrumb={breadcrumb} />
-        <div className="panel"><EmptyState title="Profile unavailable" description="Unable to load your profile." /></div>
-      </section>
-    )
-  }
-
-  return (
-    <section className="section-layout profile-workspace">
-      <PageHeader title={title} description={description} breadcrumb={breadcrumb} />
-
-      <div className="panel">
-        <div className="workspace-nav">
-          {tabs.map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              className={`chip-btn ${activeTab === tab ? 'active' : ''}`}
-              onClick={() => { setActiveTab(tab); clearAlerts() }}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
-        <div className="actions-row" style={{ marginTop: 10 }}>
-          <Button variant="ghost" onClick={() => applyProfile(readProfileFromStorage(roleKey, resolvedUser))} disabled={submitting}>Refresh</Button>
+  const renderProfileSummary = () => (
+    <div className="panel manager-profile-panel">
+      <div className="panel-head">
+        <h3>My Profile</h3>
+        <div className="actions-row">
+          <Button onClick={() => setActiveTab('Edit Profile')}>Edit Profile</Button>
+          <Button variant="ghost" onClick={() => setActiveTab('Change Password')}>Change Password</Button>
         </div>
       </div>
 
-      {error ? <div className="panel error-banner">{error}</div> : null}
-      {success ? <div className="panel success-banner">{success}</div> : null}
-
-      {!loading && activeTab === 'My Profile' ? (
-        <div className="panel manager-profile-panel">
-          <div className="panel-head">
-            <h3>My Profile</h3>
-            <div className="actions-row">
-              <Button onClick={() => setActiveTab('Edit Profile')}>Edit Profile</Button>
-              <Button variant="ghost" onClick={() => setActiveTab('Change Password')}>Change Password</Button>
-            </div>
-          </div>
-
-          <div className="manager-profile-hero">
-            {profile.profileImage ? (
-              <img src={profile.profileImage} alt={profile.name || roleSettings.label} className="manager-profile-avatar" />
-            ) : (
-              <div className="manager-profile-avatar-fallback">{avatarLetter}</div>
-            )}
-            <div className="manager-profile-hero-content">
-              <h4>{profile.name || roleSettings.label}</h4>
-              <p>{profile.email || '-'}</p>
-              <div className="actions-row">
-                <span className="badge badge-info">{roleSettings.roleTitle}</span>
-                <span className={`badge ${String(profile.status || '').toLowerCase() === 'active' ? 'badge-active' : 'badge-neutral'}`}>{profile.status || 'Active'}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="manager-profile-grid">
-            {profileCardFields.map((item) => (
-              <div key={item.label} className="inline-action-card">
-                <strong>{item.label}</strong>
-                <span>{item.value}</span>
-              </div>
-            ))}
+      <div className="manager-profile-hero">
+        {profile.profileImage ? (
+          <img src={profile.profileImage} alt={profile.name || roleSettings.label} className="manager-profile-avatar" />
+        ) : (
+          <div className="manager-profile-avatar-fallback">{avatarLetter}</div>
+        )}
+        <div className="manager-profile-hero-content">
+          <h4>{profile.name || roleSettings.label}</h4>
+          <p>{profile.email || '-'}</p>
+          <div className="actions-row">
+            <span className="badge badge-info">{roleSettings.roleTitle}</span>
+            <span className={`badge ${String(profile.status || '').toLowerCase() === 'active' ? 'badge-active' : 'badge-neutral'}`}>{profile.status || 'Active'}</span>
           </div>
         </div>
-      ) : null}
+      </div>
 
-      {!loading && activeTab === 'Edit Profile' ? (
+      <div className="manager-profile-grid">
+        {profileCardFields.map((item) => (
+          <div key={item.label} className="inline-action-card">
+            <strong>{item.label}</strong>
+            <span>{item.value}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+
+  const renderProfileForm = () => {
+    if (activeTab === 'Edit Profile') {
+      return (
         <div className="panel modal-form">
           <div className="panel-head">
             <h3>Edit Profile</h3>
@@ -552,9 +511,11 @@ function ProfileWorkspacePage({
             </label>
           ))}
         </div>
-      ) : null}
+      )
+    }
 
-      {!loading && activeTab === 'Change Password' ? (
+    if (activeTab === 'Change Password') {
+      return (
         <div className="panel modal-form">
           <div className="panel-head">
             <h3>Change Password</h3>
@@ -591,7 +552,59 @@ function ProfileWorkspacePage({
             <Button onClick={updatePassword} disabled={submitting}>{submitting ? 'Updating...' : 'Update Password'}</Button>
           </div>
         </div>
-      ) : null}
+      )
+    }
+
+    return null
+  }
+
+  if (loading) {
+    return (
+      <section className="section-layout profile-workspace">
+        <PageHeader title={title} description={description} breadcrumb={breadcrumb} />
+        <div className="panel"><LoadingSkeleton rows={8} /></div>
+      </section>
+    )
+  }
+
+  if (!profile) {
+    return (
+      <section className="section-layout profile-workspace">
+        <PageHeader title={title} description={description} breadcrumb={breadcrumb} />
+        <div className="panel"><EmptyState title="Profile unavailable" description="Unable to load your profile." /></div>
+      </section>
+    )
+  }
+
+  return (
+    <section className="section-layout profile-workspace">
+      <PageHeader title={title} description={description} breadcrumb={breadcrumb} />
+
+      <div className="panel">
+        <div className="workspace-nav">
+          {tabs.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              className={`chip-btn ${activeTab === tab ? 'active' : ''}`}
+              onClick={() => { setActiveTab(tab); clearAlerts() }}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+        <div className="actions-row" style={{ marginTop: 10 }}>
+          <Button variant="ghost" onClick={() => applyProfile(readProfileFromStorage(roleKey, resolvedUser))} disabled={submitting}>Refresh</Button>
+        </div>
+      </div>
+
+      {error ? <div className="panel error-banner">{error}</div> : null}
+      {success ? <div className="panel success-banner">{success}</div> : null}
+
+      <div className={`profile-workspace-grid ${activeTab === 'My Profile' ? 'profile-workspace-grid--single' : 'profile-workspace-grid--split'}`}>
+        {renderProfileSummary()}
+        {!loading ? renderProfileForm() : null}
+      </div>
     </section>
   )
 }

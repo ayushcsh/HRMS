@@ -224,7 +224,7 @@ function ManagerFeedbackPage({ portalLabel = 'Manager Portal', title = 'Feedback
   }, [rows])
 
   return (
-    <section className="section-layout">
+    <section className={`section-layout ${scope === 'admin' ? 'company-admin-feedback-page' : 'manager-feedback-page'}`}>
       <PageHeader
         title={title}
         description={description}

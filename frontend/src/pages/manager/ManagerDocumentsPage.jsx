@@ -288,7 +288,6 @@ function ManagerDocumentsPage() {
         </div>
 
         <div className="actions-row" style={{ marginTop: 10 }}>
-          <Button variant="ghost" onClick={loadAll}>Filter</Button>
           <Button variant="ghost" onClick={loadAll}><RefreshCw size={14} /> Refresh</Button>
         </div>
       </div>

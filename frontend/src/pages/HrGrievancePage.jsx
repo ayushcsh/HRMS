@@ -265,7 +265,7 @@ function HrGrievancePage() {
         {loading ? <EmptyState title="Loading..." description="Please wait." /> : filtered.length === 0 ? (
           <EmptyState title="No grievances found" description="Create or review grievance entries from HR panel." />
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap hr-records-table">
             <table>
               <thead>
                 <tr>
@@ -291,12 +291,12 @@ function HrGrievancePage() {
                     <td>{row.dateRaised}</td>
                     <td>
                       <div className="table-actions">
-                        <button className="text-btn" onClick={() => { setSelected(row); setDetailsOpen(true) }}>View</button>
-                        <button className="text-btn" onClick={() => openEdit(row)}>Edit</button>
-                        {row.status === 'Open' ? <button className="text-btn" onClick={() => updateStatus(row, 'In Progress')}>Start</button> : null}
-                        {row.status === 'In Progress' ? <button className="text-btn" onClick={() => updateStatus(row, 'Resolved')}>Resolve</button> : null}
-                        {row.status !== 'Closed' ? <button className="text-btn" onClick={() => updateStatus(row, 'Closed')}>Close</button> : null}
-                        <button className="text-btn danger" onClick={() => askDelete(row)}>Delete</button>
+                        <button className="text-btn action-view" onClick={() => { setSelected(row); setDetailsOpen(true) }}>View</button>
+                        <button className="text-btn action-edit" onClick={() => openEdit(row)}>Edit</button>
+                        {row.status === 'Open' ? <button className="text-btn action-toggle" onClick={() => updateStatus(row, 'In Progress')}>Start</button> : null}
+                        {row.status === 'In Progress' ? <button className="text-btn action-review" onClick={() => updateStatus(row, 'Resolved')}>Resolve</button> : null}
+                        {row.status !== 'Closed' ? <button className="text-btn action-close" onClick={() => updateStatus(row, 'Closed')}>Close</button> : null}
+                        <button className="text-btn action-delete" onClick={() => askDelete(row)}>Delete</button>
                       </div>
                     </td>
                   </tr>

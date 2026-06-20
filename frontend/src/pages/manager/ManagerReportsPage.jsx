@@ -304,12 +304,12 @@ function ManagerReportsPage() {
           <div className="search-wrap"><label>Search</label><SearchBar value={search} onChange={setSearch} placeholder="Search report rows" /></div>
         </div>
 
-        <div className="actions-row" style={{ marginTop: 10 }}>
-          <Button onClick={loadReport}>Generate Report</Button>
-          <Button variant="ghost" onClick={onDownloadPdf}><Download size={14} /> Download PDF</Button>
-          <Button variant="ghost" onClick={onDownloadExcel}><Download size={14} /> Download Excel</Button>
-          <Button variant="ghost" onClick={onReset}>Reset</Button>
-          <Button variant="ghost" onClick={loadReport}><RefreshCw size={14} /> Refresh</Button>
+        <div className="actions-row reports-actions-row manager-report-toolbar" style={{ marginTop: 10 }}>
+          <Button className="toolbar-btn toolbar-btn-primary-action" onClick={loadReport}>Generate Report</Button>
+          <Button variant="ghost" className="toolbar-btn toolbar-btn-download" onClick={onDownloadPdf}><Download size={14} /> Download PDF</Button>
+          <Button variant="ghost" className="toolbar-btn toolbar-btn-download" onClick={onDownloadExcel}><Download size={14} /> Download Excel</Button>
+          <Button variant="ghost" className="toolbar-btn toolbar-btn-reset" onClick={onReset}>Reset</Button>
+          <Button variant="ghost" className="toolbar-btn toolbar-btn-refresh" onClick={loadReport}><RefreshCw size={14} /> Refresh</Button>
         </div>
       </div>
 

@@ -106,7 +106,7 @@ function BackupRestoreModulePage({ page }) {
     if (selectedType === 'Backup Logs') {
       showToast('success', 'View mode selected. Check logs section below.')
       const logsPanel = document.getElementById('backup-logs-section')
-      if (logsPanel) logsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (logsPanel) logsPanel.scrollIntoView({ behavior: 'auto', block: 'start' })
       return
     }
     if (!target.trim()) {
@@ -134,7 +134,7 @@ function BackupRestoreModulePage({ page }) {
     showToast('success', `${selectedType} completed (frontend only)`)
     setTimeout(() => {
       const logsPanel = document.getElementById('backup-logs-section')
-      if (logsPanel) logsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (logsPanel) logsPanel.scrollIntoView({ behavior: 'auto', block: 'start' })
     }, 120)
   }
 

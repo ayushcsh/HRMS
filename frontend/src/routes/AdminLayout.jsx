@@ -4,6 +4,7 @@ import AdminSidebar from '../components/layout/AdminSidebar'
 import AdminNavbar from '../components/layout/AdminNavbar'
 import AdminBreadcrumb from '../components/layout/AdminBreadcrumb'
 import { companyAdminNavItems } from '../data/companyAdminData'
+import { prefetchCompanyAdminAppChunks, prefetchCompanyAdminPath } from '../utils/routePrefetch'
 
 const MOBILE_BREAKPOINT_QUERY = '(max-width: 980px)'
 
@@ -52,6 +53,14 @@ function AdminLayout() {
     if (isMobile) setIsMobileOpen(false)
   }, [pathname, isMobile])
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const schedule = window.requestIdleCallback || ((cb) => window.setTimeout(() => cb({ didTimeout: true, timeRemaining: () => 0 }), 250))
+    const cancel = window.cancelIdleCallback || window.clearTimeout
+    const handle = schedule(() => prefetchCompanyAdminAppChunks())
+    return () => cancel(handle)
+  }, [])
+
   const toggleSidebar = () => {
     if (isMobile) {
       setIsMobileOpen((prev) => !prev)
@@ -79,10 +88,11 @@ function AdminLayout() {
         isMobile={isMobile}
         onToggle={toggleSidebar}
         onClose={closeSidebar}
+        onPrefetch={prefetchCompanyAdminPath}
       />
       {isMobile && isMobileOpen ? <button className="sidebar-backdrop" aria-label="Close sidebar" onClick={closeSidebar} /> : null}
       <div className="content-shell">
-        <AdminNavbar />
+        <AdminNavbar onMenuToggle={toggleSidebar} />
         <AdminBreadcrumb />
         <div className="page-content">
           <Outlet />

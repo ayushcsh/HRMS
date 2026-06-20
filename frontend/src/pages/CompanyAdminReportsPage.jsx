@@ -274,7 +274,7 @@ function CompanyAdminReportsPage() {
   }
 
   return (
-    <section className="section-layout">
+    <section className="section-layout company-admin-reports-page">
       <PageHeader
         title="Reports"
         description="Company-wide analytics and export-ready operational reports."
@@ -283,6 +283,10 @@ function CompanyAdminReportsPage() {
       />
 
       {toast ? <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div> : null}
+
+      <div className="stats-grid premium-stats-grid">
+        {cards.map((card) => <StatCard key={card.title} title={card.title} value={card.value} trend={card.trend} />)}
+      </div>
 
       <div className="panel filters-panel">
         <div className="filters-row admin-filters-grid">
@@ -326,10 +330,6 @@ function CompanyAdminReportsPage() {
           <Button variant="ghost" onClick={exportSummary}><Download size={14} /> Export Summary</Button>
           <Button onClick={exportCurrent}><Download size={14} /> Export Current Report</Button>
         </div>
-      </div>
-
-      <div className="stats-grid">
-        {cards.map((card) => <StatCard key={card.title} title={card.title} value={card.value} trend={card.trend} />)}
       </div>
 
       {loading ? <LoadingSkeleton rows={8} /> : error ? (

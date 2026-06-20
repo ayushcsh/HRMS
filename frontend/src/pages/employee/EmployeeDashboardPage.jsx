@@ -123,7 +123,7 @@ function EmployeeDashboardPage() {
           <p>Here's what's happening with your work today.</p>
         </div>
         <div className="actions-row">
-          <Button variant="ghost" onClick={loadDashboard}><RefreshCw size={14} /> Refresh</Button>
+          <Button variant="primary" onClick={loadDashboard}><RefreshCw size={14} /> Refresh</Button>
         </div>
       </div>
 

@@ -36,16 +36,12 @@ const defaultPermissions = [
 
 const sectionByPage = {
   'Admin Management': 'admin-list-section',
-  'Admin List': 'admin-list-section',
   'Add Admin': 'admin-list-section',
   'Edit Admin': 'admin-list-section',
-  'Assign Companies': 'assign-companies-section',
   'Reset Password': 'reset-password-section',
+  'Admin Logs': 'admin-access-logs-section',
   'Admin Access Logs': 'admin-access-logs-section',
   'Admin Activity Tracking': 'admin-activity-logs-section',
-  'Account Lock/Unlock': 'account-lock-section',
-  'Role Assignment': 'role-assignment-section',
-  'Permission Control': 'permission-control-section'
 }
 
 const adminModuleRoot = '/super-admin/admin-management'
@@ -55,25 +51,8 @@ const adminWorkspaceGroups = [
     path: `${adminModuleRoot}/admin-management`,
     items: [
       { label: 'Admin Management', path: `${adminModuleRoot}/admin-management` },
-      { label: 'Assign Companies', path: `${adminModuleRoot}/assign-companies` },
-      { label: 'Role Assignment', path: `${adminModuleRoot}/role-assignment` },
-      { label: 'Permission Control', path: `${adminModuleRoot}/permission-control` }
-    ]
-  },
-  {
-    title: 'Security',
-    path: `${adminModuleRoot}/reset-password`,
-    items: [
       { label: 'Reset Password', path: `${adminModuleRoot}/reset-password` },
-      { label: 'Account Lock/Unlock', path: `${adminModuleRoot}/account-lock-unlock` }
-    ]
-  },
-  {
-    title: 'Audit',
-    path: `${adminModuleRoot}/admin-access-logs`,
-    items: [
-      { label: 'Admin Access Logs', path: `${adminModuleRoot}/admin-access-logs` },
-      { label: 'Admin Activity Tracking', path: `${adminModuleRoot}/admin-activity-tracking` }
+      { label: 'Admin Logs', path: `${adminModuleRoot}/admin-logs` }
     ]
   }
 ]
@@ -152,15 +131,6 @@ function AdminManagementModulePage({ page }) {
     fetchAccessLogs().then((res) => setAccessLogs(res.items)).catch(() => setAccessLogs([]))
     fetchActivityLogs().then((res) => setActivityLogs(res.items)).catch(() => setActivityLogs([]))
   }, [])
-
-  useEffect(() => {
-    if (page === 'Account Lock/Unlock') {
-      setSearch('')
-      setStatusFilter('all')
-      setCompanyFilter('all')
-      setPagination((prev) => ({ ...prev, page: 1 }))
-    }
-  }, [page])
 
   useEffect(() => {
     if (!page || !sectionByPage[page]) return
@@ -496,6 +466,19 @@ function AdminManagementModulePage({ page }) {
     )
   }
 
+  const renderAdminLogs = () => (
+    <>
+      <div id="admin-access-logs-section">
+        <h3>Admin Access Logs</h3>
+        {renderLogs('access')}
+      </div>
+      <div id="admin-activity-logs-section">
+        <h3>Admin Activity Tracking</h3>
+        {renderLogs('activity')}
+      </div>
+    </>
+  )
+
   const renderLockUnlock = () => (
     <div className="panel admin-lock-panel">
       <h3>Account Lock/Unlock</h3>
@@ -644,12 +627,12 @@ function AdminManagementModulePage({ page }) {
         return renderAssignCompanies()
       case 'Reset Password':
         return renderResetPassword()
+      case 'Admin Logs':
+        return renderAdminLogs()
       case 'Admin Access Logs':
         return renderLogs('access')
       case 'Admin Activity Tracking':
         return renderLogs('activity')
-      case 'Account Lock/Unlock':
-        return renderLockUnlock()
       case 'Role Assignment':
         return renderRoleAssignment()
       case 'Permission Control':

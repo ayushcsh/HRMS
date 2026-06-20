@@ -157,7 +157,12 @@ function SupportCenterModulePage({ page }) {
 
   const renderTicketTable = () => (
     <>
-      <div className="panel filters-panel"><div className="filters-row"><div className="search-wrap"><label>Search</label><SearchBar value={search} onChange={setSearch} placeholder="Search tickets" /></div><FilterDropdown label="Status" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }, { value: 'escalated', label: 'Escalated' }]} /></div></div>
+      <div className="support-filters-row">
+        <div className="filters-row support-filters-grid">
+          <div className="search-wrap"><label>Search</label><SearchBar value={search} onChange={setSearch} placeholder="Search tickets" /></div>
+          <FilterDropdown label="Status" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }, { value: 'escalated', label: 'Escalated' }]} />
+        </div>
+      </div>
       <div className="panel"><div className="panel-head"><h3>Support Tickets</h3><Button onClick={() => { setSelectedTicketId(''); setViewOnlyMode(false); setTicketForm({ subject: '', description: '', status: 'open', priority: 'medium', category: '', assignedAgent: '', companyId: 'all', createdByCompany: '' }); setTicketModal(true) }}>Create Ticket</Button></div>{loading ? <LoadingSkeleton rows={6} /> : <DataTable columns={cols} rows={filteredRows} onView={openView} onEdit={openEdit} showDeleteAction={false} />}{!loading && filteredRows.length === 0 ? <EmptyState title="No tickets found" /> : null}<div className="pagination-row"><Button variant="ghost" disabled={pagination.page <= 1} onClick={() => setPagination((p) => ({ ...p, page: p.page - 1 }))}>Prev</Button><span>Page {pagination.page} of {pagination.totalPages || 1}</span><Button variant="ghost" disabled={pagination.page >= pagination.totalPages} onClick={() => setPagination((p) => ({ ...p, page: p.page + 1 }))}>Next</Button></div></div>
     </>
   )
@@ -168,7 +173,7 @@ function SupportCenterModulePage({ page }) {
         <div className="panel-head"><h3>All Support Center Controls In One Page</h3></div>
         <p>Run ticket triage and resolution workflows from a single workspace.</p>
       </div>
-      <div className="stats-grid premium-stats-grid">
+      <div className="stats-grid premium-stats-grid support-summary-grid">
         {supportCards.map((item) => <StatCard key={item.title} {...item} />)}
       </div>
       <div id="support-ticket-section">{renderTicketTable()}</div>

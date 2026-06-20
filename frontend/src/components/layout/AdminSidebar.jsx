@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { companyAdminNavItems } from '../../data/companyAdminData'
 
-function AdminSidebar({ isCollapsed, isMobileOpen, isMobile, onToggle, onClose }) {
+function AdminSidebar({ isCollapsed, isMobileOpen, isMobile, onToggle, onClose, onPrefetch }) {
   const [menuSearch, setMenuSearch] = useState('')
   const isCompact = !isMobile && isCollapsed
   const sidebarClass = useMemo(() => {
@@ -70,6 +70,8 @@ function AdminSidebar({ isCollapsed, isMobileOpen, isMobile, onToggle, onClose }
                   end={item.path === '/admin/dashboard'}
                   className={({ isActive }) => `menu-link ${isCompact ? 'menu-link-icon-only' : ''} ${isActive ? 'active' : ''}`}
                   onClick={onClose}
+                  onMouseEnter={() => onPrefetch?.(item.path)}
+                  onFocus={() => onPrefetch?.(item.path)}
                   title={isCompact ? item.label : undefined}
                   data-label={item.label}
                 >

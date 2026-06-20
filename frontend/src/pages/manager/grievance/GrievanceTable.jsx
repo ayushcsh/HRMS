@@ -51,8 +51,8 @@ function GrievanceTable({
                   <div className="table-actions">
                     <button className="text-btn action-view" onClick={() => onView?.(row)}>View</button>
                     {canManage ? <button className="text-btn action-edit" onClick={() => onEdit?.(row)}>Edit</button> : null}
-                    {canManage ? <button className="text-btn danger" onClick={() => onWithdraw?.(row)}>Withdraw</button> : null}
-                    <button className="text-btn danger action-delete" onClick={() => onDelete?.(row)}>Delete</button>
+                    {canManage ? <button className="text-btn action-toggle" onClick={() => onWithdraw?.(row)}>Withdraw</button> : null}
+                    <button className="text-btn action-delete" onClick={() => onDelete?.(row)}>Delete</button>
                   </div>
                 </td>
               </tr>

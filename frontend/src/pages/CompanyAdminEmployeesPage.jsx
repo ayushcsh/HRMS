@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, RefreshCw } from 'lucide-react'
+import { Building2, Download, RefreshCw, UserCheck, UserRound, UserX } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
+import StatCard from '../components/ui/StatCard'
 import SearchBar from '../components/ui/SearchBar'
 import FilterDropdown from '../components/ui/FilterDropdown'
 import Button from '../components/ui/Button'
@@ -332,12 +333,12 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
 
       {toast ? <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div> : null}
 
-      <div className="panel" style={{ marginBottom: 16 }}>
-        <div className="stats-grid stats-grid-4">
-          <div className="stat-card"><p>Total Employees</p><h3>{stats.total}</h3></div>
-          <div className="stat-card"><p>Active Employees</p><h3>{stats.active}</h3></div>
-          <div className="stat-card"><p>Inactive Employees</p><h3>{stats.inactive}</h3></div>
-          <div className="stat-card"><p>Departments Covered</p><h3>{stats.departments}</h3></div>
+      <div className="employees-stats-wrap" style={{ marginBottom: 16 }}>
+        <div className="stats-grid premium-stats-grid">
+          <StatCard title="Total Employees" value={stats.total} trend="Company workforce count" trendTone="info" icon={UserRound} />
+          <StatCard title="Active Employees" value={stats.active} trend="Currently working" trendTone="success" icon={UserCheck} />
+          <StatCard title="Inactive Employees" value={stats.inactive} trend="Paused accounts" trendTone="warning" icon={UserX} />
+          <StatCard title="Departments Covered" value={stats.departments} trend="Mapped departments" trendTone="info" icon={Building2} />
         </div>
       </div>
 
@@ -596,10 +597,10 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
     </>
   )
 
-  if (embedded) return <div className="employee-management-embedded">{content}</div>
+  if (embedded) return <div className="employee-management-embedded company-admin-employees-page">{content}</div>
 
   return (
-    <section className="section-layout">
+    <section className="section-layout company-admin-employees-page">
       {content}
     </section>
   )

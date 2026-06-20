@@ -93,6 +93,13 @@ function HrRecruitmentPage() {
     return { total, hired, interview, offer, rejected, stageBuckets }
   }, [items])
 
+  const stageHighlights = useMemo(() => analytics.stageBuckets.map((bucket) => ({
+    ...bucket,
+    percent: analytics.total ? Math.round((bucket.count / analytics.total) * 100) : 0
+  })), [analytics])
+
+  const recentCandidates = useMemo(() => items.slice(0, 4), [items])
+
   const openCreate = () => { setSelected(null); setForm(resetForm()); setModalOpen(true) }
   const openEdit = (row) => {
     const found = items.find((x) => x.id === row.id); if (!found) return
@@ -130,7 +137,7 @@ function HrRecruitmentPage() {
   }
 
   return (
-    <section className="section-layout">
+    <section className="section-layout hr-recruitment-page">
       <PageHeader title="Recruitment" description="Manage candidate pipeline from application to hiring." breadcrumb={['HR Portal', 'Recruitment']} primaryActionLabel="Add Candidate" onPrimaryAction={openCreate} />
       {toast ? <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div> : null}
 
@@ -140,35 +147,107 @@ function HrRecruitmentPage() {
           <FilterDropdown label="Stage" value={stage} onChange={setStage} options={[{ value: 'all', label: 'All' }, { value: 'applied', label: 'Applied' }, { value: 'screening', label: 'Screening' }, { value: 'interview', label: 'Interview' }, { value: 'offer', label: 'Offer' }, { value: 'hired', label: 'Hired' }, { value: 'rejected', label: 'Rejected' }]} />
           <FilterDropdown label="Source" value={source} onChange={setSource} options={[{ value: 'all', label: 'All' }, { value: 'direct', label: 'Direct' }, { value: 'referral', label: 'Referral' }, { value: 'job-portal', label: 'Job Portal' }, { value: 'agency', label: 'Agency' }, { value: 'campus', label: 'Campus' }]} />
           <FilterDropdown label="Position" value={position} onChange={setPosition} options={positionOptions} />
-          <div className="actions-row"><Button variant="ghost" onClick={load}>Apply</Button></div>
+          <div className="actions-row recruitment-filter-actions">
+            <Button variant="ghost" onClick={load}>Apply Filters</Button>
+          </div>
         </div>
       </div>
 
-      <div className="panel" style={{ background: 'linear-gradient(135deg, rgba(59,130,246,0.14), rgba(34,197,94,0.14))', border: '1px solid rgba(59,130,246,0.2)' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 14 }}>
-          <div style={{ background: 'rgba(255,255,255,0.92)', borderRadius: 12, padding: 14, color: '#0f172a' }}><p style={{ margin: 0, color: '#334155', fontWeight: 600 }}>Total Candidates</p><h3 style={{ margin: '6px 0 0 0', fontSize: 28, color: '#0f172a' }}>{analytics.total}</h3></div>
-          <div style={{ background: 'rgba(255,255,255,0.92)', borderRadius: 12, padding: 14, color: '#0f172a' }}><p style={{ margin: 0, color: '#334155', fontWeight: 600 }}>In Interview</p><h3 style={{ margin: '6px 0 0 0', fontSize: 28, color: '#0f172a' }}>{analytics.interview}</h3></div>
-          <div style={{ background: 'rgba(255,255,255,0.92)', borderRadius: 12, padding: 14, color: '#0f172a' }}><p style={{ margin: 0, color: '#334155', fontWeight: 600 }}>Offers</p><h3 style={{ margin: '6px 0 0 0', fontSize: 28, color: '#0f172a' }}>{analytics.offer}</h3></div>
-          <div style={{ background: 'rgba(255,255,255,0.92)', borderRadius: 12, padding: 14, color: '#0f172a' }}><p style={{ margin: 0, color: '#334155', fontWeight: 600 }}>Hired</p><h3 style={{ margin: '6px 0 0 0', fontSize: 28, color: '#0f172a' }}>{analytics.hired}</h3></div>
+      <div className="panel recruitment-overview-panel">
+        <div className="panel-head">
+          <h3>Recruitment Overview</h3>
+          <span className="panel-subtext">Live pipeline counts from application to hiring</span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-          {analytics.stageBuckets.map((bucket) => (
-            <div key={bucket.key} style={{ background: 'rgba(255,255,255,0.9)', border: '1px solid rgba(148,163,184,0.36)', borderRadius: 10, padding: 10, color: '#0f172a' }}>
-              <p style={{ margin: 0, fontSize: 13, color: '#334155', fontWeight: 600 }}>{bucket.label}</p>
-              <h4 style={{ margin: '4px 0 0 0', fontSize: 22, color: '#0f172a' }}>{bucket.count}</h4>
+        <div className="stats-grid premium-stats-grid recruitment-kpi-grid">
+          <div className="stat-card premium-stat-card recruitment-kpi-card">
+            <div>
+              <p className="stat-title">Total Candidates</p>
+              <h3 className="stat-value">{analytics.total}</h3>
+              <p className="stat-trend">All active records</p>
+            </div>
+          </div>
+          <div className="stat-card premium-stat-card recruitment-kpi-card">
+            <div>
+              <p className="stat-title">In Interview</p>
+              <h3 className="stat-value">{analytics.interview}</h3>
+              <p className="stat-trend">Need interview action</p>
+            </div>
+          </div>
+          <div className="stat-card premium-stat-card recruitment-kpi-card">
+            <div>
+              <p className="stat-title">Offers</p>
+              <h3 className="stat-value">{analytics.offer}</h3>
+              <p className="stat-trend">Offer letters pending</p>
+            </div>
+          </div>
+          <div className="stat-card premium-stat-card recruitment-kpi-card">
+            <div>
+              <p className="stat-title">Hired</p>
+              <h3 className="stat-value">{analytics.hired}</h3>
+              <p className="stat-trend">Joined candidates</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="recruitment-stage-grid">
+          {stageHighlights.map((bucket) => (
+            <div key={bucket.key} className="recruitment-stage-card">
+              <div className="recruitment-stage-head">
+                <span>{bucket.label}</span>
+                <strong>{bucket.count}</strong>
+              </div>
+              <div className="recruitment-stage-bar" aria-hidden="true">
+                <span style={{ width: `${Math.max(bucket.percent, bucket.count > 0 ? 8 : 0)}%` }} />
+              </div>
+              <p>{bucket.percent}% of pipeline</p>
             </div>
           ))}
         </div>
       </div>
 
       <div className="panel">
-        <div className="panel-head"><h3>Candidate Pipeline</h3></div>
+        <div className="panel-head">
+          <h3>Candidate Pipeline</h3>
+          <span className="panel-subtext">{rows.length} candidate{rows.length === 1 ? '' : 's'} in view</span>
+        </div>
         {loading ? <LoadingSkeleton rows={6} /> : rows.length === 0 ? <EmptyState title="No candidates found" /> : (
           <DataTable columns={columns} rows={rows} onView={openEdit} onEdit={openEdit} onDelete={(row) => { const found = items.find((x) => x.id === row.id); if (!found) return; setSelected(found); setConfirmOpen(true) }} />
         )}
       </div>
 
-      <div className="panel"><h3>Quick Actions</h3><div className="actions-row">{items.slice(0, 6).map((x) => (<div key={x.id} className="inline-action-card"><span>{x.fullName} ({x.position})</span><div className="actions-row"><Button variant="ghost" onClick={() => openEdit({ id: x.id })}>Open</Button><Button variant="ghost" onClick={async () => { try { await archiveRecruitmentCandidate(x.id); setToast({ type: 'success', message: 'Candidate archived' }); await load() } catch (error) { setToast({ type: 'error', message: error?.response?.data?.message || 'Archive failed' }) } }}>Archive</Button></div></div>))}</div></div>
+      <div className="panel">
+        <div className="panel-head">
+          <h3>Quick Actions</h3>
+          <span className="panel-subtext">Open a candidate or archive records you no longer need</span>
+        </div>
+        {recentCandidates.length === 0 ? (
+          <EmptyState title="No quick actions available" description="Add a candidate to start using recruitment actions." />
+        ) : (
+          <div className="recruitment-actions-grid">
+            {recentCandidates.map((candidate) => (
+              <div key={candidate.id} className="recruitment-action-card">
+                <div className="recruitment-action-copy">
+                  <strong>{candidate.fullName}</strong>
+                  <span>{candidate.position || 'Unassigned position'}</span>
+                  <span className="recruitment-action-meta">{candidate.stage || 'applied'} · {candidate.source || 'direct'}</span>
+                </div>
+                <div className="actions-row">
+                  <Button variant="ghost" onClick={() => openEdit({ id: candidate.id })}>Open</Button>
+                  <Button variant="ghost" onClick={async () => {
+                    try {
+                      await archiveRecruitmentCandidate(candidate.id)
+                      setToast({ type: 'success', message: 'Candidate archived' })
+                      await load()
+                    } catch (error) {
+                      setToast({ type: 'error', message: error?.response?.data?.message || 'Archive failed' })
+                    }
+                  }}>Archive</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <Modal open={modalOpen} title={selected ? 'Edit Candidate' : 'Add Candidate'} onClose={() => setModalOpen(false)}>
         <div className="form-grid">

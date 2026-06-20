@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { BadgeCheck, RefreshCw, UserCheck, UserX, Users } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
+import StatCard from '../components/ui/StatCard'
 import SearchBar from '../components/ui/SearchBar'
 import FilterDropdown from '../components/ui/FilterDropdown'
 import Button from '../components/ui/Button'
@@ -322,7 +323,7 @@ function CompanyAdminManagersPage() {
   }, [rows])
 
   return (
-    <section className="section-layout">
+    <section className="section-layout company-admin-managers-page">
       <PageHeader
         title="Managers"
         description="Manage managers, departments, and team assignments with company-level access control."
@@ -333,12 +334,12 @@ function CompanyAdminManagersPage() {
 
       {toast ? <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div> : null}
 
-      <div className="panel" style={{ marginBottom: 16 }}>
-        <div className="stats-grid stats-grid-4">
-          <div className="stat-card"><p>Total Managers</p><h3>{stats.total}</h3></div>
-          <div className="stat-card"><p>Active Managers</p><h3>{stats.active}</h3></div>
-          <div className="stat-card"><p>Inactive Managers</p><h3>{stats.inactive}</h3></div>
-          <div className="stat-card"><p>Total Team Assignments</p><h3>{stats.teamMembers}</h3></div>
+      <div className="managers-stats-wrap" style={{ marginBottom: 16 }}>
+        <div className="stats-grid premium-stats-grid">
+          <StatCard title="Total Managers" value={stats.total} trend="Manager workforce count" trendTone="info" icon={Users} />
+          <StatCard title="Active Managers" value={stats.active} trend="Currently active" trendTone="success" icon={UserCheck} />
+          <StatCard title="Inactive Managers" value={stats.inactive} trend="Paused accounts" trendTone="warning" icon={UserX} />
+          <StatCard title="Total Team Assignments" value={stats.teamMembers} trend="Assigned employees" trendTone="info" icon={BadgeCheck} />
         </div>
       </div>
 
@@ -383,7 +384,7 @@ function CompanyAdminManagersPage() {
         {loading ? null : filteredRows.length === 0 ? (
           <EmptyState title="No managers found" description="Try changing search or filter criteria." />
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap manager-records-table">
             <div className="table-meta"><p>{filteredRows.length} records</p></div>
             <table>
               <thead>
@@ -410,11 +411,11 @@ function CompanyAdminManagersPage() {
                     <td>{formatDateTime(row.updatedAt)}</td>
                     <td>
                       <div className="table-actions">
-                        <button className="text-btn" onClick={() => { setPendingEditRow(row); setEditConfirmOpen(true) }}>Edit</button>
-                        <button className="text-btn" onClick={() => openAssign(row)}>Assign Team</button>
-                        <button className="text-btn" onClick={() => openTeam(row)}>View Team</button>
-                        <button className="text-btn" onClick={() => onToggleStatus(row)}>{row.status === 'active' ? 'Deactivate' : 'Activate'}</button>
-                        <button className="text-btn danger" onClick={() => { setSelected(row); setConfirmOpen(true) }}>Delete</button>
+                        <button className="text-btn action-edit" onClick={() => { setPendingEditRow(row); setEditConfirmOpen(true) }}>Edit</button>
+                        <button className="text-btn action-assign" onClick={() => openAssign(row)}>Assign Team</button>
+                        <button className="text-btn action-view" onClick={() => openTeam(row)}>View Team</button>
+                        <button className="text-btn action-toggle" onClick={() => onToggleStatus(row)}>{row.status === 'active' ? 'Deactivate' : 'Activate'}</button>
+                        <button className="text-btn danger action-delete" onClick={() => { setSelected(row); setConfirmOpen(true) }}>Delete</button>
                       </div>
                     </td>
                   </tr>

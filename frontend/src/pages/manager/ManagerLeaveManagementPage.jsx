@@ -429,7 +429,6 @@ function ManagerLeaveManagementPage({
             </div>
 
             <div className="actions-row" style={{ marginTop: 10 }}>
-              <Button variant="ghost" onClick={loadLeaves}>Filter</Button>
               <Button variant="ghost" onClick={loadLeaves}><RefreshCw size={14} /> Refresh</Button>
               <Button variant="ghost" onClick={exportPdf}><Download size={14} /> Export PDF</Button>
               <Button variant="ghost" onClick={exportExcel}><Download size={14} /> Export Excel</Button>

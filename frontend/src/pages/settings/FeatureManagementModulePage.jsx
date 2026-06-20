@@ -452,7 +452,7 @@ function FeatureManagementModulePage() {
           {toast.message ? <div className={`toast toast-${toast.type}`}>{toast.message}</div> : null}
 
           <div className="panel filters-panel">
-            <div className="filters-row">
+            <div className="filters-row feature-controls-grid">
               <FilterDropdown
                 label="Company"
                 value={selectedCompanyId}
@@ -544,12 +544,12 @@ function FeatureManagementModulePage() {
                   { value: 'disabled', label: 'Disabled' }
                 ]}
               />
-              <div className="actions-row">
-                <Button variant="ghost" onClick={() => setAllFlags(true)} disabled={loading}>Enable All</Button>
-                <Button variant="ghost" onClick={() => setAllFlags(false)} disabled={loading}>Disable All</Button>
-                <Button variant="ghost" onClick={() => setFlags(baselineFlags)} disabled={loading || !hasPendingChanges}>Reset</Button>
-                <Button onClick={save} disabled={loading || !hasPendingChanges || !selectedCompanyId}>{loading ? 'Saving...' : 'Save Changes'}</Button>
-              </div>
+            </div>
+            <div className="actions-row feature-actions-row">
+              <Button variant="ghost" onClick={() => setAllFlags(true)} disabled={loading}>Enable All</Button>
+              <Button variant="ghost" onClick={() => setAllFlags(false)} disabled={loading}>Disable All</Button>
+              <Button variant="ghost" onClick={() => setFlags(baselineFlags)} disabled={loading || !hasPendingChanges}>Reset</Button>
+              <Button onClick={save} disabled={loading || !hasPendingChanges || !selectedCompanyId}>{loading ? 'Saving...' : 'Save Changes'}</Button>
             </div>
           </div>
 

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { CheckCircle2, CircleAlert, RefreshCw, ShieldAlert } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
 import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
 import FilterDropdown from '../components/ui/FilterDropdown'
 import Modal from '../components/ui/Modal'
 import SearchBar from '../components/ui/SearchBar'
+import StatCard from '../components/ui/StatCard'
 import ComplaintFormModal from './manager/complaint-box/ComplaintFormModal'
 import ComplaintDetailsModal from './manager/complaint-box/ComplaintDetailsModal'
 
@@ -159,6 +160,13 @@ function HrComplaintBoxPage() {
     closed: rows.filter((x) => x.status === 'Closed').length
   }), [rows])
 
+  const statCards = [
+    { title: 'Total Complaints', value: String(stats.total), trend: 'All complaints', trendTone: 'info', icon: ShieldAlert },
+    { title: 'Open', value: String(stats.open), trend: 'Needs review', trendTone: 'danger', icon: CircleAlert },
+    { title: 'Under Review', value: String(stats.underReview), trend: 'In process', trendTone: 'warning', icon: RefreshCw },
+    { title: 'Closed', value: String(stats.closed), trend: 'Completed', trendTone: 'success', icon: CheckCircle2 }
+  ]
+
   const openNew = () => {
     const complaintNo = createComplaintNo(rows)
     setEditingId('')
@@ -230,7 +238,7 @@ function HrComplaintBoxPage() {
   }
 
   return (
-    <section className="section-layout">
+    <section className="section-layout hr-complaint-box-page">
       <PageHeader
         title="Complaint Box Module"
         description="HR workspace to review, process, and close employee complaints."
@@ -242,11 +250,8 @@ function HrComplaintBoxPage() {
       {toast.message ? <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div> : null}
       {error ? <div className="panel error-banner">{error}</div> : null}
 
-      <div className="stats-grid">
-        <div className="stat-card"><p>Total Complaints</p><h3>{stats.total}</h3></div>
-        <div className="stat-card"><p>Open</p><h3>{stats.open}</h3></div>
-        <div className="stat-card"><p>Under Review</p><h3>{stats.underReview}</h3></div>
-        <div className="stat-card"><p>Closed</p><h3>{stats.closed}</h3></div>
+      <div className="stats-grid premium-stats-grid">
+        {statCards.map((card) => <StatCard key={card.title} {...card} />)}
       </div>
 
       <div className="panel filters-panel">
@@ -270,7 +275,7 @@ function HrComplaintBoxPage() {
         {loading ? <EmptyState title="Loading..." description="Please wait." /> : filteredRows.length === 0 ? (
           <EmptyState title="No complaints found" description="Use Raise Complaint to create your first complaint." />
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap hr-records-table">
             <table>
               <thead>
                 <tr>
@@ -294,11 +299,11 @@ function HrComplaintBoxPage() {
                     <td>{row.complaintDate}</td>
                     <td>
                       <div className="table-actions">
-                        <button className="text-btn" onClick={() => { setSelected(row); setDetailsOpen(true) }}>View</button>
-                        <button className="text-btn" onClick={() => openEdit(row)}>Edit</button>
-                        {row.status === 'Open' ? <button className="text-btn" onClick={() => moveStatus(row, 'Under Review')}>Review</button> : null}
-                        {row.status !== 'Closed' ? <button className="text-btn" onClick={() => moveStatus(row, 'Closed')}>Close</button> : null}
-                        <button className="text-btn danger" onClick={() => { setSelected(row); setDeleteOpen(true) }}>Delete</button>
+                        <button className="text-btn action-view" onClick={() => { setSelected(row); setDetailsOpen(true) }}>View</button>
+                        <button className="text-btn action-edit" onClick={() => openEdit(row)}>Edit</button>
+                        {row.status === 'Open' ? <button className="text-btn action-review" onClick={() => moveStatus(row, 'Under Review')}>Review</button> : null}
+                        {row.status !== 'Closed' ? <button className="text-btn action-close" onClick={() => moveStatus(row, 'Closed')}>Close</button> : null}
+                        <button className="text-btn action-delete" onClick={() => { setSelected(row); setDeleteOpen(true) }}>Delete</button>
                       </div>
                     </td>
                   </tr>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { CalendarCheck2, CalendarClock, ClipboardList, Clock3, RefreshCw } from 'lucide-react'
+import { CalendarCheck2, CalendarClock, ClipboardList, Clock3, UserRound, UserCheck, UserMinus, Building2 } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import PageHeader from '../components/ui/PageHeader'
 import LoadingSkeleton from '../components/ui/LoadingSkeleton'
@@ -8,6 +8,13 @@ import EmptyState from '../components/ui/EmptyState'
 import StatCard from '../components/ui/StatCard'
 import Button from '../components/ui/Button'
 import { getHrDashboard } from '../api/hrPortalApi'
+
+const chartTooltipStyle = {
+  background: 'var(--panel)',
+  border: '1px solid var(--line)',
+  borderRadius: 12,
+  boxShadow: '0 18px 32px rgba(15, 23, 42, 0.12)'
+}
 
 const getGreeting = () => {
   const hour = new Date().getHours()
@@ -41,11 +48,11 @@ function HrDashboardPage() {
   useEffect(() => { load() }, [])
 
   const stats = useMemo(() => ([
-    { label: 'Total Employees', value: data?.totalEmployees ?? 0 },
-    { label: 'Present Today', value: data?.presentToday ?? 0 },
-    { label: 'Absent Today', value: data?.absentToday ?? 0 },
-    { label: 'Pending Leaves', value: data?.pendingLeaves ?? 0 },
-    { label: 'Total Departments', value: data?.totalDepartments ?? 0 }
+    { title: 'Total Employees', value: String(data?.totalEmployees ?? 0), trend: 'Company workforce count', icon: UserRound, trendTone: 'info' },
+    { title: 'Present Today', value: String(data?.presentToday ?? 0), trend: 'Attendance status', icon: UserCheck, trendTone: 'success' },
+    { title: 'Absent Today', value: String(data?.absentToday ?? 0), trend: 'Needs follow-up', icon: UserMinus, trendTone: 'warning' },
+    { title: 'Pending Leaves', value: String(data?.pendingLeaves ?? 0), trend: 'Awaiting review', icon: ClipboardList, trendTone: 'warning' },
+    { title: 'Total Departments', value: String(data?.totalDepartments ?? 0), trend: 'Configured units', icon: Building2, trendTone: 'info' }
   ]), [data])
 
   const leaveBalance = data?.leaveBalance || { casual: 8, sick: 6, earned: 10 }
@@ -112,6 +119,12 @@ function HrDashboardPage() {
         { day: 'Fri', present: 90, absent: 5 },
         { day: 'Sat', present: 75, absent: 4 }
       ]
+  const attendanceSummary = useMemo(() => {
+    const present = attendanceTrendData.reduce((sum, row) => sum + Number(row.present || 0), 0)
+    const absent = attendanceTrendData.reduce((sum, row) => sum + Number(row.absent || 0), 0)
+    const rate = present + absent > 0 ? Math.round((present / (present + absent)) * 100) : 0
+    return { present, absent, rate }
+  }, [attendanceTrendData])
   const leaveMixData = [
     { name: 'Casual', value: Number(leaveBalance?.casual || 0), color: '#6366f1' },
     { name: 'Sick', value: Number(leaveBalance?.sick || 0), color: '#38bdf8' },
@@ -162,8 +175,6 @@ function HrDashboardPage() {
         title={isMyDashboard ? 'My Dashboard' : 'Team Dashboard'}
         description="Live HR KPI workspace with attendance, leaves, payroll, and activity tracking."
         breadcrumb={['HR Portal', isMyDashboard ? 'My Dashboard' : 'Team Dashboard']}
-        primaryActionLabel="Refresh"
-        onPrimaryAction={load}
       />
 
       {loading ? <LoadingSkeleton rows={6} /> : null}
@@ -176,9 +187,6 @@ function HrDashboardPage() {
               <h2>{getGreeting()}, John!</h2>
               <p>Here's what's happening with your work today.</p>
             </div>
-            <div className="actions-row">
-              <Button variant="ghost" onClick={load}><RefreshCw size={14} /> Refresh</Button>
-            </div>
           </div>
 
           <div className="stats-grid premium-stats-grid">
@@ -186,7 +194,7 @@ function HrDashboardPage() {
           </div>
 
           <div className="dashboard-main-grid orbit-grid-top">
-            <article className="panel">
+            <article className="panel orbit-attendance-card">
               <div className="panel-head">
                 <h3>This Month Attendance</h3>
                 <span className="badge badge-info">May 2024</span>
@@ -203,7 +211,7 @@ function HrDashboardPage() {
               </div>
             </article>
 
-            <article className="panel">
+            <article className="panel orbit-leave-card">
               <div className="panel-head"><h3>Leave Balance</h3></div>
               <div className="orbit-leave">
                 <div className="orbit-donut"><strong>{totalLeaveDays.toFixed(1)}</strong><small>Total Days</small></div>
@@ -217,7 +225,7 @@ function HrDashboardPage() {
           </div>
 
           <div className="dashboard-main-grid orbit-grid-bottom">
-            <article className="panel">
+            <article className="panel orbit-announcements-card">
               <div className="panel-head">
                 <h3>Recent Announcements</h3>
                 <Button variant="ghost">View All</Button>
@@ -229,7 +237,7 @@ function HrDashboardPage() {
               </ul>
             </article>
 
-            <article className="panel">
+            <article className="panel orbit-holidays-card">
               <div className="panel-head"><h3>Upcoming Holidays</h3></div>
               <ul className="list">
                 {myHolidays.slice(0, 3).map((holiday) => (
@@ -244,35 +252,54 @@ function HrDashboardPage() {
       {!loading && !error ? (
         !isMyDashboard ? (
         <>
-          <div className="stats-grid">
-            {stats.map((item) => (
-              <article key={item.label} className="stat-card">
-                <p className="stat-title">{item.label}</p>
-                <h2 className="stat-value">{item.value}</h2>
-              </article>
-            ))}
+          <div className="stats-grid premium-stats-grid">
+            {stats.map((item) => <StatCard key={item.title} {...item} />)}
           </div>
 
           <div className="dashboard-main-grid">
-            <article className="panel">
-              <div className="panel-head"><h3>Attendance Trend</h3></div>
-              <div style={{ height: 260 }}>
-                <ResponsiveContainer width="100%" height="100%">
+            <article className="panel company-chart-card company-chart-card--wide">
+              <div className="panel-head company-chart-head">
+                <div>
+                  <h3>Attendance Health</h3>
+                  <p>Present vs absent movement across the last 7 days.</p>
+                </div>
+                <span className="company-chart-badge">{attendanceSummary.rate}% average attendance</span>
+              </div>
+              <div className="company-chart-canvas company-chart-canvas--wide">
+                <ResponsiveContainer width="100%" height="100%" minWidth={240} minHeight={240}>
                   <AreaChart data={attendanceTrendData}>
                     <defs>
-                      <linearGradient id="hrPresentFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#22d3ee" stopOpacity={0.45} />
-                        <stop offset="95%" stopColor="#22d3ee" stopOpacity={0.04} />
+                      <linearGradient id="hrAttendancePresent" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#10b981" stopOpacity={0.62} />
+                        <stop offset="100%" stopColor="#10b981" stopOpacity={0.08} />
+                      </linearGradient>
+                      <linearGradient id="hrAttendanceAbsent" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#ef4444" stopOpacity={0.36} />
+                        <stop offset="100%" stopColor="#ef4444" stopOpacity={0.04} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid stroke="rgba(148,163,184,0.24)" strokeDasharray="4 4" />
-                    <XAxis dataKey="day" tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12 }} />
-                    <Area type="monotone" dataKey="present" stroke="#0ea5e9" fill="url(#hrPresentFill)" strokeWidth={3} />
-                    <Area type="monotone" dataKey="absent" stroke="#f97316" fillOpacity={0} strokeDasharray="6 4" strokeWidth={2} />
+                    <CartesianGrid stroke="rgba(77, 98, 161, 0.12)" strokeDasharray="4 4" />
+                    <XAxis dataKey="day" tick={{ fill: '#4a5f95', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fill: '#4a5f95', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={chartTooltipStyle} />
+                    <Area type="monotone" dataKey="present" name="Present" stroke="#10b981" fill="url(#hrAttendancePresent)" strokeWidth={3} />
+                    <Area type="monotone" dataKey="absent" name="Absent" stroke="#ef4444" fill="url(#hrAttendanceAbsent)" strokeWidth={2.4} />
                   </AreaChart>
                 </ResponsiveContainer>
+              </div>
+              <div className="company-chart-metrics">
+                <div className="company-chart-metric">
+                  <span>Present</span>
+                  <strong>{attendanceSummary.present}</strong>
+                </div>
+                <div className="company-chart-metric">
+                  <span>Absent</span>
+                  <strong>{attendanceSummary.absent}</strong>
+                </div>
+                <div className="company-chart-metric">
+                  <span>Rate</span>
+                  <strong>{attendanceSummary.rate}%</strong>
+                </div>
               </div>
             </article>
 

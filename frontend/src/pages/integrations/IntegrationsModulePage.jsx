@@ -12,9 +12,9 @@ import { readJsonStorage, writeJsonStorage } from '../../utils/browserStorage'
 const INTEGRATIONS_STORAGE_KEY = 'hrms_frontend_integrations_v3'
 
 const integrationGroups = {
-  'Identity & Collaboration': ['Google Workspace', 'Microsoft 365', 'Slack', 'Zoom', 'Teams'],
-  'Finance & Messaging': ['Payment Gateway', 'Accounting Software', 'Email Integration', 'SMS Gateway', 'WhatsApp API'],
-  'Devices & APIs': ['Biometric Devices', 'Maps API', 'Webhooks', 'Third-party Marketplace']
+  'Identity & Collaboration': ['Biometric Devices', 'Zoom'],
+  'Finance & Messaging': ['Email Integration', 'WhatsApp API'],
+  'Devices & APIs': ['Biometric Devices', 'Maps API', 'Webhooks']
 }
 
 const allProviders = Object.values(integrationGroups).flat()
@@ -38,7 +38,7 @@ const defaultCards = Object.entries(integrationGroups).flatMap(([group, names], 
 
 const defaultEvents = [
   { id: 'evt-1', provider: 'Biometric Devices', action: 'TEST', status: 'passed', actor: 'Super Admin', dateTime: '2026-05-31T15:00:00.000Z' },
-  { id: 'evt-2', provider: 'Google Workspace', action: 'CONNECT', status: 'success', actor: 'Super Admin', dateTime: '2026-05-31T13:45:00.000Z' }
+  { id: 'evt-2', provider: 'Zoom', action: 'CONNECT', status: 'success', actor: 'Super Admin', dateTime: '2026-05-31T13:45:00.000Z' }
 ]
 
 const providerFieldSchema = {
@@ -56,11 +56,6 @@ const providerFieldSchema = {
     { key: 'endpoint', label: 'Callback URL', placeholder: 'https://app.example.com/webhook' },
     { key: 'secret', label: 'Webhook Secret', placeholder: 'whsec_...' },
     { key: 'retryCount', label: 'Retry Count', placeholder: '3' }
-  ],
-  'Third-party Marketplace': [
-    { key: 'vendorId', label: 'Vendor ID', placeholder: 'marketplace-vendor-001' },
-    { key: 'apiKey', label: 'Marketplace API Key', placeholder: 'market-key' },
-    { key: 'environment', label: 'Environment', placeholder: 'production' }
   ]
 }
 

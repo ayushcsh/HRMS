@@ -126,7 +126,7 @@ const seedDb = () => ({
   coupons: [{ id: 'cpn-01', code: 'WELCOME10', discount: 10 }],
   addons: [{ id: 'add-01', name: 'Advanced Analytics', price: 19 }],
   reports: [{ id: 'rep-01', title: 'Monthly HR Summary', createdAt: nowIso }],
-  integrations: [{ id: 'int-01', name: 'Slack', status: 'connected' }],
+  integrations: [{ id: 'int-01', name: 'Zoom', status: 'connected' }],
   supportAgents: [{ id: 'sa-01', name: 'Nora Agent' }],
   supportCategories: [{ id: 'sc-01', name: 'Technical' }],
   auditLogs: [{ id: 'aud-01', category: 'Security Logs', action: 'LOGIN', actorName: 'Super Admin', createdAt: nowIso }],
@@ -405,11 +405,15 @@ export const isDemoMode = () => {
   const explicit = String(import.meta.env.VITE_FRONTEND_ONLY || '').toLowerCase()
   if (explicit === 'true') return true
   if (explicit === 'false') return false
-  return true
+  return false
 }
 
 export const resetDemoData = () => {
   localStorage.removeItem(DEMO_DB_KEY)
+}
+
+if (!isDemoMode()) {
+  resetDemoData()
 }
 
 export const generateMoreDemoData = (count = 25) => {

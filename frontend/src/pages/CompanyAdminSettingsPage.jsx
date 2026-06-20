@@ -26,9 +26,9 @@ const daysOptions = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sa
 const allowedPlanTypes = ['standard', 'growth', 'enterprise', 'custom']
 const planTypeLabel = { standard: 'Standard', growth: 'Growth', enterprise: 'Enterprise', custom: 'Custom' }
 const companyPlanOffers = [
-  { type: 'standard', name: 'Standard', priceMonthly: 799, priceYearly: 7999, userLimit: 1, storageLimit: 10, features: ['Up to 500 leads', 'Basic pipeline', 'Email support'] },
-  { type: 'growth', name: 'Growth', priceMonthly: 1499, priceYearly: 14999, userLimit: 3, storageLimit: 25, features: ['Up to 5,000 leads', 'AI Engine (basic)', 'WhatsApp integration', 'Priority support'] },
-  { type: 'enterprise', name: 'Enterprise', priceMonthly: 2499, priceYearly: 24999, userLimit: 5, storageLimit: 100, features: ['Unlimited leads & deals', 'AI Engine (GPT-4)', 'All integrations', 'Dedicated support', 'Custom reports', 'White-labeling'] },
+  { type: 'standard', name: 'Standard', priceMonthly: 799, priceYearly: 7999, userLimit: 1, storageLimit: 10, features: ['Basic pipeline', 'Email support'] },
+  { type: 'growth', name: 'Growth', priceMonthly: 1499, priceYearly: 14999, userLimit: 3, storageLimit: 25, features: ['AI Engine (basic)', 'WhatsApp integration', 'Priority support'] },
+  { type: 'enterprise', name: 'Enterprise', priceMonthly: 2499, priceYearly: 24999, userLimit: 5, storageLimit: 100, features: ['AI Engine (GPT-4)', 'All integrations', 'Dedicated support', 'Custom reports'] },
   { type: 'custom', name: 'Custom', priceMonthly: 'Contact', priceYearly: 'Contact', userLimit: 'Unlimited', storageLimit: 'Custom', features: ['Unlimited everything', 'Custom SLA', 'On-premise option', 'API access', 'Custom training'] }
 ]
 

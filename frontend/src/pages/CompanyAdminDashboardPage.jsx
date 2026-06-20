@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -31,6 +36,15 @@ const formatCurrency = (value) => Number(value || 0).toLocaleString('en-US', {
   currency: 'USD',
   maximumFractionDigits: 0
 })
+
+const chartTooltipStyle = {
+  background: 'rgba(255,255,255,0.98)',
+  border: '1px solid rgba(157, 176, 236, 0.38)',
+  borderRadius: 14,
+  boxShadow: '0 14px 30px rgba(54, 72, 126, 0.16)'
+}
+
+const departmentColors = ['#5b63ff', '#22c55e', '#0ea5e9', '#f59e0b', '#f97316', '#ec4899']
 
 function CompanyAdminDashboardPage() {
   const [loading, setLoading] = useState(true)
@@ -72,6 +86,60 @@ function CompanyAdminDashboardPage() {
 
   const attendanceChartData = dashboard?.attendanceChartData || []
   const payrollChartData = dashboard?.payrollChartData || []
+  const departmentWiseEmployees = dashboard?.departmentWiseEmployees || []
+
+  const attendanceTrendData = useMemo(
+    () => attendanceChartData.slice(-7).map((item) => ({
+      date: item.date || '-',
+      present: Number(item.present || 0),
+      absent: Number(item.absent || 0),
+      total: Number(item.present || 0) + Number(item.absent || 0)
+    })),
+    [attendanceChartData]
+  )
+
+  const payrollTrendData = useMemo(
+    () => payrollChartData.slice(-6).map((item) => ({
+      month: item.month || '-',
+      total: Number(item.total || 0)
+    })),
+    [payrollChartData]
+  )
+
+  const departmentChartData = useMemo(
+    () => departmentWiseEmployees
+      .map((item, index) => ({
+        name: item.department || 'Unknown',
+        value: Number(item.totalEmployees || 0),
+        color: departmentColors[index % departmentColors.length]
+      }))
+      .filter((item) => item.value > 0)
+      .slice(0, 6),
+    [departmentWiseEmployees]
+  )
+
+  const attendanceSummary = useMemo(() => {
+    const aggregate = attendanceTrendData.reduce((acc, item) => {
+      acc.present += item.present
+      acc.absent += item.absent
+      acc.total += item.total
+      return acc
+    }, { present: 0, absent: 0, total: 0 })
+    const rate = aggregate.total > 0 ? Math.round((aggregate.present / aggregate.total) * 100) : 0
+    return { ...aggregate, rate }
+  }, [attendanceTrendData])
+
+  const payrollSummary = useMemo(() => {
+    const aggregate = payrollTrendData.reduce((sum, item) => sum + Number(item.total || 0), 0)
+    const peak = payrollTrendData.reduce((max, item) => Math.max(max, Number(item.total || 0)), 0)
+    return { aggregate, peak }
+  }, [payrollTrendData])
+
+  const departmentSummary = useMemo(() => {
+    const total = departmentChartData.reduce((sum, item) => sum + Number(item.value || 0), 0)
+    const top = departmentChartData[0] || null
+    return { total, top }
+  }, [departmentChartData])
 
   const recentEmployees = (dashboard?.recentEmployees || []).map((item, index) => ({
     id: item._id || `emp-${index}`,
@@ -87,14 +155,6 @@ function CompanyAdminDashboardPage() {
     type: item.type || '-',
     status: item.status || 'pending',
     period: `${item.fromDate ? String(item.fromDate).slice(0, 10) : '-'} to ${item.toDate ? String(item.toDate).slice(0, 10) : '-'}`
-  }))
-
-  const recentActivities = (dashboard?.recentActivities || []).map((item, index) => ({
-    id: item.id || `activity-${index}`,
-    action: item.action || '-',
-    message: item.message || '-',
-    module: item.module || '-',
-    createdAt: item.createdAt ? String(item.createdAt).slice(0, 19).replace('T', ' ') : '-'
   }))
 
   const profile = dashboard?.companyProfileSummary || null
@@ -132,13 +192,6 @@ function CompanyAdminDashboardPage() {
     { key: 'period', label: 'Period', sortable: false }
   ]
 
-  const activityColumns = [
-    { key: 'action', label: 'Action' },
-    { key: 'message', label: 'Message', sortable: false },
-    { key: 'module', label: 'Module' },
-    { key: 'createdAt', label: 'Created At' }
-  ]
-
   const companySummaryColumns = [
     { key: 'field', label: 'Field' },
     { key: 'value', label: 'Value', sortable: false }
@@ -162,13 +215,11 @@ function CompanyAdminDashboardPage() {
     && Number(dashboard.monthlyPayroll ?? 0) === 0
     && (dashboard.recentEmployees || []).length === 0
     && (dashboard.recentLeaveRequests || []).length === 0
-    && (dashboard.recentActivities || []).length === 0
 
   return (
     <section className="section-layout dashboard-premium">
       <PageHeader
         title="Company Dashboard"
-        description="Live operational insights for employees, leaves, attendance, payroll, and departments."
         breadcrumb={['Company Admin', 'Dashboard']}
         primaryActionLabel=""
       />
@@ -176,7 +227,6 @@ function CompanyAdminDashboardPage() {
       <div className="panel dashboard-header-actions">
         <div className="header-tagline">
           <h3>Operational Overview</h3>
-          <p>Real-time company-level data from your HRMS backend.</p>
         </div>
         <div className="actions-row">
           <Button variant="ghost" onClick={loadDashboard}><RefreshCw size={14} /> Refresh</Button>
@@ -205,31 +255,164 @@ function CompanyAdminDashboardPage() {
         </div>
       ) : null}
 
-      <article className="panel revenue-chart-card">
-        <div className="panel-head"><h3>Attendance Trend</h3></div>
-        {loading ? <LoadingSkeleton rows={4} /> : attendanceChartData.length === 0 ? (
-          <EmptyState title="No attendance data" description="Attendance entries will appear here once records are marked." />
-        ) : (
-          <div style={{ height: 260 }}>
-            <ResponsiveContainer width="100%" height="100%" minWidth={240} minHeight={220}>
-              <AreaChart data={attendanceChartData}>
-                <defs>
-                  <linearGradient id="attPresent" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.65} />
-                    <stop offset="100%" stopColor="#10b981" stopOpacity={0.08} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="rgba(255,255,255,0.12)" strokeDasharray="4 4" />
-                <XAxis dataKey="date" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ background: 'var(--panel-tint)', border: '1px solid var(--line)', borderRadius: 10 }} />
-                <Area type="monotone" dataKey="present" stroke="#10b981" fill="url(#attPresent)" strokeWidth={2.5} />
-                <Area type="monotone" dataKey="absent" stroke="#ef4444" fillOpacity={0} strokeWidth={2} />
-              </AreaChart>
-            </ResponsiveContainer>
+      <div className="company-insights-stack">
+        <article className="panel company-chart-card company-chart-card--wide">
+          <div className="panel-head company-chart-head">
+            <div>
+              <h3>Attendance Health</h3>
+              <p>Present vs absent movement across the last 7 days.</p>
+            </div>
+            <span className="company-chart-badge">
+              {attendanceSummary.rate}% average attendance
+            </span>
           </div>
-        )}
-      </article>
+          {loading ? <LoadingSkeleton rows={4} /> : attendanceTrendData.length === 0 ? (
+            <EmptyState title="No attendance data" description="Attendance entries will appear here once records are marked." />
+          ) : (
+            <>
+              <div className="company-chart-canvas company-chart-canvas--wide">
+                <ResponsiveContainer width="100%" height="100%" minWidth={240} minHeight={240}>
+                  <AreaChart data={attendanceTrendData}>
+                    <defs>
+                      <linearGradient id="attPresent" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#10b981" stopOpacity={0.62} />
+                        <stop offset="100%" stopColor="#10b981" stopOpacity={0.08} />
+                      </linearGradient>
+                      <linearGradient id="attAbsent" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#ef4444" stopOpacity={0.36} />
+                        <stop offset="100%" stopColor="#ef4444" stopOpacity={0.04} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke="rgba(77, 98, 161, 0.12)" strokeDasharray="4 4" />
+                    <XAxis dataKey="date" tick={{ fill: '#4a5f95', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fill: '#4a5f95', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={chartTooltipStyle} />
+                    <Area type="monotone" dataKey="present" name="Present" stroke="#10b981" fill="url(#attPresent)" strokeWidth={3} />
+                    <Area type="monotone" dataKey="absent" name="Absent" stroke="#ef4444" fill="url(#attAbsent)" strokeWidth={2.4} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="company-chart-metrics">
+                <div className="company-chart-metric">
+                  <span>Present</span>
+                  <strong>{attendanceSummary.present}</strong>
+                </div>
+                <div className="company-chart-metric">
+                  <span>Absent</span>
+                  <strong>{attendanceSummary.absent}</strong>
+                </div>
+                <div className="company-chart-metric">
+                  <span>Rate</span>
+                  <strong>{attendanceSummary.rate}%</strong>
+                </div>
+              </div>
+            </>
+          )}
+        </article>
+
+        <div className="company-chart-row">
+          <article className="panel company-chart-card">
+            <div className="panel-head company-chart-head">
+              <div>
+                <h3>Payroll Flow</h3>
+                <p>Monthly payout trend for the current payroll cycle.</p>
+              </div>
+              <span className="company-chart-badge">{formatCurrency(dashboard?.monthlyPayroll || 0)}</span>
+            </div>
+            {loading ? <LoadingSkeleton rows={4} /> : payrollTrendData.length === 0 ? (
+              <EmptyState title="No payroll data" description="Payroll chart data will appear once salary records are available." />
+            ) : (
+              <>
+                <div className="company-chart-canvas">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={240} minHeight={240}>
+                    <BarChart data={payrollTrendData}>
+                      <defs>
+                        <linearGradient id="payrollBar" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#6c63ff" stopOpacity={0.92} />
+                          <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.5} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid stroke="rgba(77, 98, 161, 0.12)" strokeDasharray="4 4" />
+                      <XAxis dataKey="month" tick={{ fill: '#4a5f95', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fill: '#4a5f95', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <Tooltip contentStyle={chartTooltipStyle} formatter={(value) => formatCurrency(value)} />
+                      <Bar dataKey="total" name="Payroll" fill="url(#payrollBar)" radius={[12, 12, 0, 0]} barSize={30} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="company-chart-metrics">
+                  <div className="company-chart-metric">
+                    <span>Current total</span>
+                    <strong>{formatCurrency(payrollSummary.aggregate)}</strong>
+                  </div>
+                  <div className="company-chart-metric">
+                    <span>Peak month</span>
+                    <strong>{formatCurrency(payrollSummary.peak)}</strong>
+                  </div>
+                </div>
+              </>
+            )}
+          </article>
+
+          <article className="panel company-chart-card">
+            <div className="panel-head company-chart-head">
+              <div>
+                <h3>Department Mix</h3>
+                <p>Headcount spread across the company structure.</p>
+              </div>
+              <span className="company-chart-badge">{departmentSummary.total} employees</span>
+            </div>
+            {loading ? <LoadingSkeleton rows={4} /> : departmentChartData.length === 0 ? (
+              <EmptyState title="No department data" description="Department distribution will appear once employee assignments are available." />
+            ) : (
+              <>
+                <div className="company-chart-canvas company-chart-canvas--pie">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={240} minHeight={240}>
+                    <PieChart>
+                      <Pie
+                        data={departmentChartData}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={54}
+                        outerRadius={88}
+                        paddingAngle={3}
+                        stroke="rgba(255,255,255,0.82)"
+                        strokeWidth={2}
+                      >
+                        {departmentChartData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
+                      </Pie>
+                      <Tooltip contentStyle={chartTooltipStyle} formatter={(value, name, props) => [value, props?.payload?.name || name]} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="company-department-legend">
+                  {departmentChartData.map((item) => (
+                    <div key={item.name} className="company-legend-item">
+                      <span className="company-legend-swatch" style={{ background: item.color }} />
+                      <div>
+                        <strong>{item.name}</strong>
+                        <p>{item.value} employees</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {departmentSummary.top ? (
+                  <div className="company-chart-metrics">
+                    <div className="company-chart-metric">
+                      <span>Largest team</span>
+                      <strong>{departmentSummary.top.name}</strong>
+                    </div>
+                    <div className="company-chart-metric">
+                      <span>Team count</span>
+                      <strong>{departmentChartData.length}</strong>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </article>
+        </div>
+      </div>
 
       <div className="dashboard-main-grid">
         <article className="panel">
@@ -258,19 +441,6 @@ function CompanyAdminDashboardPage() {
           )}
         </article>
       </div>
-
-      <article className="panel recent-activities-card">
-        <div className="panel-head"><h3>Recent Activities</h3></div>
-        {loading ? <LoadingSkeleton rows={5} /> : (
-          <DataTable
-            columns={activityColumns}
-            rows={recentActivities}
-            showActions={false}
-            emptyTitle="No recent activities"
-            emptyDescription="Activity logs will appear after operational events."
-          />
-        )}
-      </article>
 
       <div className="dashboard-main-grid">
         <article className="panel">

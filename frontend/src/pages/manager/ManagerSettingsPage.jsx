@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import PageHeader from '../../components/ui/PageHeader'
 import Button from '../../components/ui/Button'
 import EmptyState from '../../components/ui/EmptyState'
+import { Bell, Clock3, LockKeyhole, MonitorSmartphone, RefreshCw, ShieldCheck } from 'lucide-react'
 import { changeManagerPassword, getManagerLoginActivity, logoutManagerOtherDevices } from '../../api/managerProfileApi'
 
 const SETTINGS_STORAGE_KEY = 'manager_settings_preferences_v1'
@@ -46,6 +47,27 @@ function ManagerSettingsPage() {
     () => JSON.stringify(preferences) !== JSON.stringify(initialPreferences),
     [preferences, initialPreferences]
   )
+
+  const preferenceGroups = [
+    {
+      title: 'Notification Preferences',
+      subtitle: 'Choose the alerts you want to receive.',
+      items: [
+        { key: 'leaveRequests', label: 'Leave Request Alerts', hint: 'Requests, approvals, and status changes.', icon: Bell },
+        { key: 'attendanceAlerts', label: 'Attendance Alerts', hint: 'Late marks, check-ins, and attendance events.', icon: Clock3 },
+        { key: 'payrollAlerts', label: 'Payroll Alerts', hint: 'Salary slips and payroll-related updates.', icon: MonitorSmartphone },
+        { key: 'policyUpdates', label: 'Policy Updates', hint: 'Company policy changes and notices.', icon: ShieldCheck }
+      ]
+    },
+    {
+      title: 'Workspace Preferences',
+      subtitle: 'Tune the way your dashboard behaves.',
+      items: [
+        { key: 'compactTables', label: 'Compact Tables', hint: 'Show denser tables for faster scanning.', icon: LockKeyhole, group: 'ui' },
+        { key: 'autoRefreshDashboard', label: 'Auto-refresh Dashboard', hint: 'Keep dashboard metrics up to date.', icon: RefreshCw, group: 'ui' }
+      ]
+    }
+  ]
 
   const showMessage = (type, text) => {
     setMessage({ type, text })
@@ -120,10 +142,10 @@ function ManagerSettingsPage() {
   }
 
   return (
-    <section className="section-layout">
+    <section className="section-layout manager-settings-page">
       <PageHeader
         title="Settings"
-        description="Configure notifications, security, and active sessions."
+        description="Manage notifications, password security, and signed-in devices."
         breadcrumb={['Manager Portal', 'Settings']}
       />
 
@@ -133,38 +155,117 @@ function ManagerSettingsPage() {
         </div>
       ) : null}
 
-      <div className="panel modal-form">
-        <div className="panel-head"><h3>Notification Preferences</h3></div>
-        <label className="inline-action-card notification-pref-row"><span>Leave Request Alerts</span><input type="checkbox" checked={preferences.notifications.leaveRequests} onChange={(e) => setPreferences((p) => ({ ...p, notifications: { ...p.notifications, leaveRequests: e.target.checked } }))} /></label>
-        <label className="inline-action-card notification-pref-row"><span>Attendance Alerts</span><input type="checkbox" checked={preferences.notifications.attendanceAlerts} onChange={(e) => setPreferences((p) => ({ ...p, notifications: { ...p.notifications, attendanceAlerts: e.target.checked } }))} /></label>
-        <label className="inline-action-card notification-pref-row"><span>Payroll Alerts</span><input type="checkbox" checked={preferences.notifications.payrollAlerts} onChange={(e) => setPreferences((p) => ({ ...p, notifications: { ...p.notifications, payrollAlerts: e.target.checked } }))} /></label>
-        <label className="inline-action-card notification-pref-row"><span>Policy Updates</span><input type="checkbox" checked={preferences.notifications.policyUpdates} onChange={(e) => setPreferences((p) => ({ ...p, notifications: { ...p.notifications, policyUpdates: e.target.checked } }))} /></label>
-
-        <div className="panel-head" style={{ marginTop: 8 }}><h3>Workspace Preferences</h3></div>
-        <label className="inline-action-card notification-pref-row"><span>Compact Tables</span><input type="checkbox" checked={preferences.ui.compactTables} onChange={(e) => setPreferences((p) => ({ ...p, ui: { ...p.ui, compactTables: e.target.checked } }))} /></label>
-        <label className="inline-action-card notification-pref-row"><span>Auto-refresh Dashboard</span><input type="checkbox" checked={preferences.ui.autoRefreshDashboard} onChange={(e) => setPreferences((p) => ({ ...p, ui: { ...p.ui, autoRefreshDashboard: e.target.checked } }))} /></label>
-
-        <div className="actions-row" style={{ marginTop: 8 }}>
-          <Button onClick={savePreferences} disabled={!hasPreferenceChanges}>Save Settings</Button>
+      <div className="panel manager-settings-hero">
+        <div className="manager-settings-hero-copy">
+          <span className="manager-settings-kicker">Security and preferences</span>
+          <h3>Keep your manager workspace organized and secure.</h3>
+          <p>Adjust alerts, protect your account, and review your active sessions from one polished place.</p>
+        </div>
+        <div className="manager-settings-hero-actions">
+          <div className="manager-settings-pill">
+            <MonitorSmartphone size={14} />
+            <span>{activity.length} session events</span>
+          </div>
+          <Button variant="ghost" className="manager-settings-refresh-btn" onClick={loadLoginActivity} disabled={activityLoading || submitting}>
+            <RefreshCw size={14} />
+            Refresh
+          </Button>
         </div>
       </div>
 
-      <div className="panel modal-form">
-        <div className="panel-head"><h3>Change Password</h3></div>
-        <label className="form-input-wrap"><span>Current Password</span><input className="form-input" type="password" value={passwordForm.currentPassword} onChange={(e) => setPasswordForm((p) => ({ ...p, currentPassword: e.target.value }))} /></label>
-        <label className="form-input-wrap"><span>New Password</span><input className="form-input" type="password" value={passwordForm.newPassword} onChange={(e) => setPasswordForm((p) => ({ ...p, newPassword: e.target.value }))} /></label>
-        <label className="form-input-wrap"><span>Confirm Password</span><input className="form-input" type="password" value={passwordForm.confirmPassword} onChange={(e) => setPasswordForm((p) => ({ ...p, confirmPassword: e.target.value }))} /></label>
-        <div className="actions-row">
-          <Button onClick={updatePassword} disabled={submitting}>{submitting ? 'Updating...' : 'Update Password'}</Button>
+      <div className="panel modal-form manager-settings-panel">
+        <div className="panel-head manager-settings-panel-head">
+          <div>
+            <h3>Notification Preferences</h3>
+            <div className="panel-subtext">Pick the updates you want to receive in your dashboard.</div>
+          </div>
+          <span className="manager-settings-count">{Object.values(preferences.notifications).filter(Boolean).length} enabled</span>
+        </div>
+        <div className="manager-settings-notification-grid">
+          {preferenceGroups[0].items.map((item) => {
+            const Icon = item.icon
+            return (
+              <label key={item.key} className={`manager-settings-toggle ${preferences.notifications[item.key] ? 'is-active' : ''}`}>
+                <span className="manager-settings-toggle-icon"><Icon size={16} /></span>
+                <span className="manager-settings-toggle-copy">
+                  <strong>{item.label}</strong>
+                  <small>{item.hint}</small>
+                </span>
+                <span className="manager-settings-switch">
+                  <input
+                    type="checkbox"
+                    checked={preferences.notifications[item.key]}
+                    onChange={(e) => setPreferences((p) => ({ ...p, notifications: { ...p.notifications, [item.key]: e.target.checked } }))}
+                  />
+                </span>
+              </label>
+            )
+          })}
+        </div>
+
+        <div className="panel-head manager-settings-subhead" style={{ marginTop: 14 }}>
+          <div>
+            <h3>Workspace Preferences</h3>
+            <div className="panel-subtext">These options change how the manager panel feels.</div>
+          </div>
+        </div>
+        <div className="manager-settings-notification-grid">
+          {preferenceGroups[1].items.map((item) => {
+            const Icon = item.icon
+            return (
+              <label key={item.key} className={`manager-settings-toggle ${preferences.ui[item.key] ? 'is-active' : ''}`}>
+                <span className="manager-settings-toggle-icon"><Icon size={16} /></span>
+                <span className="manager-settings-toggle-copy">
+                  <strong>{item.label}</strong>
+                  <small>{item.hint}</small>
+                </span>
+                <span className="manager-settings-switch">
+                  <input
+                    type="checkbox"
+                    checked={preferences.ui[item.key]}
+                    onChange={(e) => setPreferences((p) => ({ ...p, ui: { ...p.ui, [item.key]: e.target.checked } }))}
+                  />
+                </span>
+              </label>
+            )
+          })}
+        </div>
+
+        <div className="actions-row manager-settings-actions">
+          <Button className="manager-settings-primary-btn" onClick={savePreferences} disabled={!hasPreferenceChanges}>Save Settings</Button>
         </div>
       </div>
 
-      <div className="panel">
-        <div className="panel-head"><h3>Active Sessions / Devices</h3></div>
+      <div className="panel modal-form manager-settings-panel">
+        <div className="panel-head manager-settings-panel-head">
+          <div>
+            <h3>Change Password</h3>
+            <div className="panel-subtext">Use a strong password to protect your account.</div>
+          </div>
+          <span className="manager-settings-count manager-settings-count--secure">Protected</span>
+        </div>
+        <div className="manager-settings-password-grid">
+          <label className="form-input-wrap"><span>Current Password</span><input className="form-input" type="password" value={passwordForm.currentPassword} onChange={(e) => setPasswordForm((p) => ({ ...p, currentPassword: e.target.value }))} /></label>
+          <label className="form-input-wrap"><span>New Password</span><input className="form-input" type="password" value={passwordForm.newPassword} onChange={(e) => setPasswordForm((p) => ({ ...p, newPassword: e.target.value }))} /></label>
+          <label className="form-input-wrap manager-settings-password-full"><span>Confirm Password</span><input className="form-input" type="password" value={passwordForm.confirmPassword} onChange={(e) => setPasswordForm((p) => ({ ...p, confirmPassword: e.target.value }))} /></label>
+        </div>
+        <div className="actions-row manager-settings-actions">
+          <Button className="manager-settings-primary-btn" onClick={updatePassword} disabled={submitting}>{submitting ? 'Updating...' : 'Update Password'}</Button>
+        </div>
+      </div>
+
+      <div className="panel manager-settings-panel">
+        <div className="panel-head manager-settings-panel-head">
+          <div>
+            <h3>Active Sessions / Devices</h3>
+            <div className="panel-subtext">See where your account is currently signed in.</div>
+          </div>
+          <span className="manager-settings-count">{activity.length} events</span>
+        </div>
         {activityLoading ? <p>Loading session activity...</p> : null}
         {!activityLoading && activity.length === 0 ? <EmptyState title="No login activity" description="Recent login events will appear here." /> : null}
         {!activityLoading && activity.length > 0 ? (
-          <div className="table-wrap">
+          <div className="table-wrap manager-settings-table-wrap">
             <table>
               <thead>
                 <tr>
@@ -189,8 +290,8 @@ function ManagerSettingsPage() {
             </table>
           </div>
         ) : null}
-        <div className="actions-row" style={{ marginTop: 12 }}>
-          <Button variant="danger" onClick={logoutOthers} disabled={submitting}>{submitting ? 'Processing...' : 'Logout from Other Devices'}</Button>
+        <div className="actions-row manager-settings-actions">
+          <Button variant="danger" className="manager-settings-danger-btn" onClick={logoutOthers} disabled={submitting}>{submitting ? 'Processing...' : 'Logout from Other Devices'}</Button>
         </div>
       </div>
     </section>

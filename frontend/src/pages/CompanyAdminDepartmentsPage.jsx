@@ -271,7 +271,7 @@ function CompanyAdminDepartmentsPage() {
   )
 
   return (
-    <section className="section-layout">
+    <section className="section-layout company-admin-departments-page">
       <PageHeader
         title="Departments"
         description="Create and manage departments, assign heads, and monitor department team size."
@@ -282,8 +282,10 @@ function CompanyAdminDepartmentsPage() {
 
       {toast ? <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div> : null}
 
-      <div className="stats-grid">
+      <div className="departments-stats-wrap">
+        <div className="stats-grid premium-stats-grid">
         {stats.map((item) => <StatCard key={item.title} {...item} />)}
+        </div>
       </div>
 
       <div className="panel filters-panel">
@@ -341,10 +343,10 @@ function CompanyAdminDepartmentsPage() {
                     <td>{row.createdDate}</td>
                     <td>
                       <div className="table-actions">
-                        <button className="text-btn" onClick={() => openEmployees(row)}>View Employees</button>
-                        <button className="text-btn" onClick={() => openAssignEmployees(row)}>Assign Employees</button>
-                        <button className="text-btn" onClick={() => openEdit(row)}>Edit</button>
-                        <button className="text-btn danger" onClick={() => { setSelected(row); setConfirmOpen(true) }}>Delete</button>
+                        <button className="text-btn action-view" onClick={() => openEmployees(row)}>View Employees</button>
+                        <button className="text-btn action-assign" onClick={() => openAssignEmployees(row)}>Assign Employees</button>
+                        <button className="text-btn action-edit" onClick={() => openEdit(row)}>Edit</button>
+                        <button className="text-btn danger action-delete" onClick={() => { setSelected(row); setConfirmOpen(true) }}>Delete</button>
                       </div>
                     </td>
                   </tr>

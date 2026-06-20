@@ -4,7 +4,7 @@ import { redirectToLogin } from '../utils/navigation'
 import { handleDemoRequest, isDemoMode } from '../mocks/demoApi'
 
 const API_ROOT = import.meta.env.VITE_API_URL || 'http://localhost:5001'
-const baseURL = API_ROOT.endsWith('/api') ? API_ROOT : `${API_ROOT.replace(/\/$/, '')}/api`
+const baseURL = API_ROOT.replace(/\/$/, '')
 
 const api = axios.create({
   baseURL

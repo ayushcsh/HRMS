@@ -7,6 +7,11 @@ export const createPlan = (payload) => api.post('/super-admin/subscription-plans
 export const updatePlan = (id, payload) => api.put(`/super-admin/subscription-plans/${id}`, payload).then((r) => r.data)
 export const deletePlan = (id) => api.delete(`/super-admin/subscription-plans/${id}`).then((r) => r.data)
 
+export const listCompanyCustomPlans = (params) => api.get('/super-admin/company-custom-plans', q(params)).then((r) => r.data)
+export const createCompanyCustomPlan = (payload) => api.post('/super-admin/company-custom-plans', payload).then((r) => r.data)
+export const updateCompanyCustomPlan = (id, payload) => api.put(`/super-admin/company-custom-plans/${id}`, payload).then((r) => r.data)
+export const deleteCompanyCustomPlan = (id) => api.delete(`/super-admin/company-custom-plans/${id}`).then((r) => r.data)
+
 export const listSubscriptions = (params) => api.get('/super-admin/subscriptions', q(params)).then((r) => r.data)
 export const createSubscription = (payload) => api.post('/super-admin/subscriptions', payload).then((r) => r.data)
 export const updateSubscription = (id, payload) => api.put(`/super-admin/subscriptions/${id}`, payload).then((r) => r.data)
