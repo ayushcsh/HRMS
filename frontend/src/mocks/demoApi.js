@@ -3,6 +3,207 @@ const DEMO_DB_KEY = 'hrms_demo_db_v2'
 const now = new Date()
 const nowIso = now.toISOString()
 
+const emptyDb = () => ({
+  users: [],
+  employees: [],
+  managers: [],
+  hrUsers: [],
+  departments: [],
+  documents: [],
+  announcements: [],
+  tasks: [],
+  tickets: [],
+  payroll: [],
+  attendance: [],
+  companies: [],
+  plans: [],
+  subscriptions: [],
+  invoices: [],
+  payments: [],
+  coupons: [],
+  addons: [],
+  reports: [],
+  integrations: [],
+  supportAgents: [],
+  supportCategories: [],
+  auditLogs: [],
+  systemSettings: [],
+  featureFlags: [],
+  dashboardWidgets: [],
+  aiSettings: [],
+  automationRules: [],
+  globalUsers: [],
+  superAdmins: [],
+  roles: [],
+  platformOverview: [],
+  featureManagement: [],
+  backupLogs: [],
+  managerRequests: [],
+  managerMeetings: [],
+  managerMessages: [],
+  managerNotifications: [],
+  managerSupportTickets: [],
+  managerPerformance: [],
+  employeeLeaves: [],
+  recruitment: []
+})
+
+const demoEmails = new Set([
+  'super@demo.com',
+  'admin@demo.com',
+  'hr@demo.com',
+  'manager@demo.com',
+  'employee@demo.com',
+  'info@acme.com',
+  'hello@acmehr.com',
+  'owner@demo.com',
+  'asha@acme.com'
+])
+
+const demoIds = new Set([
+  'u-super',
+  'u-admin',
+  'u-hr',
+  'u-manager',
+  'u-employee',
+  'emp-001',
+  'emp-002',
+  'emp-003',
+  'emp-004',
+  'emp-005',
+  'mgr-01',
+  'hr-01',
+  'dep-01',
+  'dep-02',
+  'doc-01',
+  'doc-02',
+  'ann-01',
+  'task-01',
+  'task-02',
+  'task-03',
+  'task-04',
+  'task-05',
+  'tic-01',
+  'pay-01',
+  'pay-02',
+  'pay-03',
+  'att-01',
+  'att-02',
+  'att-03',
+  'att-04',
+  'att-05',
+  'cmp-01',
+  'pln-01',
+  'sub-01',
+  'inv-01',
+  'paym-01',
+  'cpn-01',
+  'add-01',
+  'rep-01',
+  'int-01',
+  'sa-01',
+  'sc-01',
+  'aud-01',
+  'wid-01',
+  'ar-01',
+  'gu-01',
+  'sa-admin-01',
+  'role-01',
+  'po-01',
+  'ff-01',
+  'bkp-01',
+  'mr-01',
+  'mm-01',
+  'msg-01',
+  'msg-02',
+  'msg-03',
+  'msg-04',
+  'mn-01',
+  'mn-02',
+  'mn-03',
+  'mst-01',
+  'mpr-01',
+  'mpr-02',
+  'mpr-03',
+  'mpr-04',
+  'mpr-05',
+  'el-01',
+  'el-02',
+  'el-03',
+  'el-04',
+  'rc-01'
+])
+
+const isSeedText = (value = '') => {
+  const text = String(value || '').toLowerCase()
+  return (
+    text.includes('demo') ||
+    text.includes('seeded') ||
+    text.includes('acme corp') ||
+    text.includes('acme hr solutions') ||
+    text.includes('monthly hr summary') ||
+    text.includes('townhall friday')
+  )
+}
+
+const isSeedRecord = (record = {}) => {
+  const id = String(record.id || record._id || '').trim()
+  const email = String(record.email || record.loginEmail || '').trim().toLowerCase()
+  return demoIds.has(id) || demoEmails.has(email) || isSeedText(record.title) || isSeedText(record.subject) || isSeedText(record.name) || isSeedText(record.message)
+}
+
+const sanitizeDb = (db = emptyDb()) => {
+  const next = emptyDb()
+  const copyArray = (key, filter = (item) => !isSeedRecord(item)) => {
+    next[key] = Array.isArray(db[key]) ? db[key].filter(filter) : []
+  }
+
+  copyArray('users')
+  copyArray('employees')
+  copyArray('managers')
+  copyArray('hrUsers')
+  copyArray('departments')
+  copyArray('documents')
+  copyArray('announcements')
+  copyArray('tasks')
+  copyArray('tickets')
+  copyArray('payroll')
+  copyArray('attendance')
+  copyArray('companies')
+  copyArray('plans')
+  copyArray('subscriptions')
+  copyArray('invoices')
+  copyArray('payments')
+  copyArray('coupons')
+  copyArray('addons')
+  copyArray('reports')
+  copyArray('integrations')
+  copyArray('supportAgents')
+  copyArray('supportCategories')
+  copyArray('auditLogs')
+  copyArray('systemSettings')
+  copyArray('featureFlags')
+  copyArray('dashboardWidgets')
+  copyArray('aiSettings')
+  copyArray('automationRules')
+  copyArray('globalUsers')
+  copyArray('superAdmins')
+  copyArray('roles')
+  copyArray('platformOverview')
+  copyArray('featureManagement')
+  copyArray('backupLogs')
+  copyArray('managerRequests')
+  copyArray('managerMeetings')
+  copyArray('managerMessages')
+  copyArray('managerNotifications')
+  copyArray('managerSupportTickets')
+  copyArray('managerPerformance')
+  copyArray('employeeLeaves')
+  copyArray('recruitment')
+
+  return next
+}
+
 const seedDb = () => ({
   users: [
     { id: 'u-super', name: 'Super Admin', email: 'super@demo.com', role: 'platform_admin', password: 'demo123' },
@@ -194,139 +395,30 @@ const getStoredUser = () => {
 
 const getDb = () => {
   const raw = localStorage.getItem(DEMO_DB_KEY)
-  if (raw) return safeParse(raw, seedDb())
-  const seeded = seedDb()
-  localStorage.setItem(DEMO_DB_KEY, JSON.stringify(seeded))
-  return seeded
+  const current = raw ? safeParse(raw, emptyDb()) : emptyDb()
+  const sanitized = sanitizeDb(current)
+  localStorage.setItem(DEMO_DB_KEY, JSON.stringify(sanitized))
+  return sanitized
 }
 
 const saveDb = (db) => localStorage.setItem(DEMO_DB_KEY, JSON.stringify(db))
 const ensureArray = (v) => (Array.isArray(v) ? v : [])
 
 const ensureModuleSeedData = (db) => {
-  db.supportAgents = ensureArray(db.supportAgents)
-  db.supportCategories = ensureArray(db.supportCategories)
-  db.tickets = ensureArray(db.tickets)
-  db.auditLogs = ensureArray(db.auditLogs)
-  db.aiSettings = ensureArray(db.aiSettings)
-  db.automationRules = ensureArray(db.automationRules)
-  db.managerPerformance = ensureArray(db.managerPerformance)
-  db.managerMessages = ensureArray(db.managerMessages)
-  db.managerNotifications = ensureArray(db.managerNotifications)
-  db.employeeLeaves = ensureArray(db.employeeLeaves)
-
-  if (db.supportCategories.length === 0) {
-    db.supportCategories.push(
-      { _id: 'sc-01', name: 'Technical' },
-      { _id: 'sc-02', name: 'Payroll' },
-      { _id: 'sc-03', name: 'Account Access' }
-    )
-  }
-  if (db.supportAgents.length === 0) {
-    db.supportAgents.push(
-      { _id: 'sa-01', name: 'Nora Agent' },
-      { _id: 'sa-02', name: 'Kiran Agent' }
-    )
-  }
-  if (db.tickets.length < 8) {
-    const missing = 8 - db.tickets.length
-    for (let i = 1; i <= missing; i += 1) {
-      const idx = db.tickets.length + i
-      db.tickets.push({
-        _id: `tkt-seed-${idx}`,
-        ticketNo: `TCK-${1100 + idx}`,
-        subject: `Demo ticket ${idx}`,
-        description: 'Auto-seeded support ticket for UI demo',
-        status: idx % 4 === 0 ? 'closed' : 'open',
-        priority: idx % 3 === 0 ? 'high' : 'medium',
-        category: db.supportCategories[idx % db.supportCategories.length],
-        assignedAgent: db.supportAgents[idx % db.supportAgents.length],
-        slaDueAt: new Date(Date.now() + idx * 3600000).toISOString(),
-        createdAt: new Date(Date.now() - idx * 7200000).toISOString(),
-        messages: [{ _id: `msg-seed-${idx}`, senderType: 'agent', senderName: 'Nora Agent', message: 'Seeded demo update', createdAt: new Date().toISOString() }]
-      })
-    }
-  }
-  if (db.auditLogs.length < 20) {
-    const cats = ['Security Logs', 'Login Events', 'Access Control', 'System Activity']
-    const acts = ['LOGIN', 'PASSWORD_CHANGE', 'ROLE_UPDATE', 'EXPORT']
-    const missing = 20 - db.auditLogs.length
-    for (let i = 1; i <= missing; i += 1) {
-      db.auditLogs.push({
-        _id: `aud-seed-${Date.now()}-${i}`,
-        dateTime: new Date(Date.now() - i * 1800000).toISOString(),
-        category: cats[i % cats.length],
-        actorName: i % 2 === 0 ? 'Super Admin' : 'Security Admin',
-        module: i % 2 === 0 ? 'Auth' : 'Audit',
-        action: acts[i % acts.length],
-        description: 'Auto-seeded audit event',
-        ipAddress: `10.10.0.${(i % 40) + 10}`,
-        device: i % 2 === 0 ? 'Chrome / Windows' : 'Safari / iOS',
-        createdAt: new Date(Date.now() - i * 1800000).toISOString()
-      })
-    }
-  }
-  if (db.aiSettings.length < 3) {
-    db.aiSettings = [
-      { _id: 'ai-01', key: 'default_model', value: 'gpt-5.4-mini', description: 'Default AI model for analytics' },
-      { _id: 'ai-02', key: 'insight_refresh_interval', value: 30, description: 'Refresh interval in minutes' },
-      { _id: 'ai-03', key: 'anomaly_detection', value: true, description: 'Enable anomaly detection' }
-    ]
-  }
-  if (db.automationRules.length < 5) {
-    const rules = [
-      { _id: 'ar-01', name: 'Low Attendance Alert', trigger: 'on_low_attendance', action: 'notify_manager', enabled: true },
-      { _id: 'ar-02', name: 'Attrition Risk Escalation', trigger: 'on_high_attrition_risk', action: 'notify_hr_head', enabled: true },
-      { _id: 'ar-03', name: 'Payroll Outlier Review', trigger: 'on_payroll_anomaly', action: 'create_audit_task', enabled: true },
-      { _id: 'ar-04', name: 'Late Check-in Pattern', trigger: 'on_late_checkin_pattern', action: 'send_warning', enabled: false },
-      { _id: 'ar-05', name: 'Weekly AI Summary', trigger: 'on_weekly_schedule', action: 'email_summary', enabled: true }
-    ]
-    db.automationRules = rules
-  }
-  if (db.managerPerformance.length < 4) {
-    db.managerPerformance = [
-      { id: 'mpr-01', employeeId: 'emp-001', rating: 4.2, reviews: 3, period: 'Q2-2026' },
-      { id: 'mpr-02', employeeId: 'emp-002', rating: 4.5, reviews: 4, period: 'Q2-2026' },
-      { id: 'mpr-03', employeeId: 'emp-003', rating: 3.9, reviews: 2, period: 'Q2-2026' },
-      { id: 'mpr-04', employeeId: 'emp-004', rating: 4.1, reviews: 3, period: 'Q2-2026' },
-      { id: 'mpr-05', employeeId: 'emp-005', rating: 3.8, reviews: 2, period: 'Q2-2026' }
-    ]
-  }
-  if (db.employeeLeaves.length < 3) {
-    db.employeeLeaves = [
-      { id: 'el-01', employeeName: 'John Employee', type: 'casual', status: 'approved', fromDate: nowIso.slice(0, 10), toDate: nowIso.slice(0, 10) },
-      { id: 'el-02', employeeName: 'Mia Designer', type: 'casual', status: 'pending', fromDate: nowIso.slice(0, 10), toDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10) },
-      { id: 'el-03', employeeName: 'Arjun Analyst', type: 'sick', status: 'pending', fromDate: nowIso.slice(0, 10), toDate: nowIso.slice(0, 10) }
-    ]
-  }
-  if (db.managerMessages.length < 3) {
-    db.managerMessages = [
-      { id: 'msg-01', module: 'attendance', action: 'LATE_MARKED', subject: 'Late check-in recorded', message: 'Sara QA marked late check-in at 10:12 AM', status: 'sent', createdAt: new Date(Date.now() - 3600000).toISOString() },
-      { id: 'msg-02', module: 'leave', action: 'LEAVE_REQUEST', subject: 'Leave request submitted', message: 'Mia Designer requested casual leave for 2 days', status: 'sent', createdAt: new Date(Date.now() - 7200000).toISOString() },
-      { id: 'msg-03', module: 'performance', action: 'REVIEW_COMPLETED', subject: 'Performance review submitted', message: 'Arjun Analyst review cycle completed', status: 'sent', createdAt: new Date(Date.now() - 10800000).toISOString() }
-    ]
-  }
-  if (db.managerNotifications.length < 2) {
-    db.managerNotifications = [
-      { id: 'mn-01', title: 'Leave approval pending', message: '2 leave requests are awaiting your action', status: 'unread' },
-      { id: 'mn-02', title: 'Attendance anomaly', message: '1 team member has irregular attendance', status: 'unread' }
-    ]
-  }
-  const today = nowIso.slice(0, 10)
-  const attendanceToday = db.attendance.filter((item) => String(item.date || '').slice(0, 10) === today)
-  if (attendanceToday.length < 4) {
-    const seedAttendance = [
-      { id: 'att-01', employeeId: 'emp-001', employeeName: 'John Employee', departmentId: 'dep-01', date: today, checkIn: '09:34', checkOut: '18:12', status: 'present', workingHours: 8.6 },
-      { id: 'att-02', employeeId: 'emp-002', employeeName: 'Sara QA', departmentId: 'dep-01', date: today, checkIn: '10:08', checkOut: '18:25', status: 'late', workingHours: 8.0 },
-      { id: 'att-03', employeeId: 'emp-003', employeeName: 'Mia Designer', departmentId: 'dep-02', date: today, checkIn: '', checkOut: '', status: 'absent', workingHours: 0 },
-      { id: 'att-04', employeeId: 'emp-004', employeeName: 'Arjun Analyst', departmentId: 'dep-01', date: today, checkIn: '09:12', checkOut: '18:05', status: 'present', workingHours: 8.7 },
-      { id: 'att-05', employeeId: 'emp-005', employeeName: 'Neha Support', departmentId: 'dep-01', date: today, checkIn: '09:48', checkOut: '18:15', status: 'present', workingHours: 8.2 }
-    ]
-    const others = db.attendance.filter((item) => String(item.date || '').slice(0, 10) !== today)
-    db.attendance = [...seedAttendance, ...others]
-  }
-
-  return db
+  return sanitizeDb({
+    ...emptyDb(),
+    ...db,
+    supportAgents: ensureArray(db.supportAgents),
+    supportCategories: ensureArray(db.supportCategories),
+    tickets: ensureArray(db.tickets),
+    auditLogs: ensureArray(db.auditLogs),
+    aiSettings: ensureArray(db.aiSettings),
+    automationRules: ensureArray(db.automationRules),
+    managerPerformance: ensureArray(db.managerPerformance),
+    managerMessages: ensureArray(db.managerMessages),
+    managerNotifications: ensureArray(db.managerNotifications),
+    employeeLeaves: ensureArray(db.employeeLeaves)
+  })
 }
 
 const roleRedirectMap = {
@@ -401,6 +493,189 @@ const listMap = (db) => ({
 
 const csvBlob = (text) => new Blob([text], { type: 'text/csv;charset=utf-8;' })
 
+const normalizeText = (value = '') => String(value || '').trim()
+const normalizeEmail = (value = '') => normalizeText(value).toLowerCase()
+const normalizeUpper = (value = '') => normalizeText(value).toUpperCase()
+
+const requestBody = (config) => (typeof config.data === 'string' ? safeParse(config.data, {}) : (config.data || {}))
+
+const findUserIndexByRecord = (db, record = {}) => {
+  const userId = normalizeText(record.userId)
+  const loginEmail = normalizeEmail(record.loginEmail || record.email)
+  const email = normalizeEmail(record.email || record.loginEmail)
+  return ensureArray(db.users).findIndex((user) => {
+    const userEmail = normalizeEmail(user.email)
+    const userLoginEmail = normalizeEmail(user.loginEmail || user.email)
+    return (userId && String(user.id) === userId) || (loginEmail && (userEmail === loginEmail || userLoginEmail === loginEmail)) || (email && userEmail === email)
+  })
+}
+
+const upsertDemoUser = (db, { record = {}, role, password }) => {
+  db.users = ensureArray(db.users)
+  const loginEmail = normalizeEmail(record.loginEmail || record.email)
+  const email = normalizeEmail(record.email || loginEmail)
+  const existingIndex = findUserIndexByRecord(db, record)
+  const existing = existingIndex >= 0 ? db.users[existingIndex] : null
+  const nextUser = {
+    ...(existing || {}),
+    id: existing?.id || record.userId || `u-${role}-${Date.now()}`,
+    name: normalizeText(record.name || existing?.name || role),
+    email: loginEmail || email,
+    loginEmail: loginEmail || email,
+    role,
+    password: normalizeText(password || existing?.password || 'demo123'),
+    status: normalizeText(record.status || existing?.status || 'active')
+  }
+
+  if (existingIndex >= 0) {
+    db.users[existingIndex] = nextUser
+  } else {
+    db.users.unshift(nextUser)
+  }
+
+  return nextUser
+}
+
+const removeDemoUserForRecord = (db, record = {}) => {
+  const userIndex = findUserIndexByRecord(db, record)
+  if (userIndex >= 0) db.users.splice(userIndex, 1)
+}
+
+const buildDemoEmployee = (body = {}, existing = {}) => {
+  const employeeId = normalizeUpper(body.employeeId || body.employeeCode || existing.employeeId || existing.employeeCode)
+  const name = normalizeText(body.name || body.employeeName || body.fullName || existing.name)
+  const email = normalizeEmail(body.email || existing.email)
+  const loginEmail = normalizeEmail(body.loginEmail || body.email || existing.loginEmail || existing.email)
+
+  return {
+    ...existing,
+    ...body,
+    id: existing.id || existing._id || employeeId || `emp-${Date.now()}`,
+    _id: existing._id || existing.id || employeeId || `emp-${Date.now()}`,
+    employeeId,
+    employeeCode: employeeId,
+    name,
+    employeeName: name,
+    fullName: name,
+    email,
+    loginEmail,
+    role: 'employee',
+    phone: normalizeText(body.phone ?? existing.phone),
+    departmentId: normalizeText(body.departmentId ?? existing.departmentId),
+    departmentName: normalizeText(body.departmentName || body.department || existing.departmentName || existing.department),
+    department: normalizeText(body.department || body.departmentName || existing.department || existing.departmentName),
+    managerId: normalizeText(body.managerId ?? existing.managerId),
+    managerName: normalizeText(body.managerName ?? existing.managerName),
+    designation: normalizeText(body.designation || body.roleTitle || body.jobTitle || existing.designation),
+    roleTitle: normalizeText(body.roleTitle || body.designation || existing.roleTitle || existing.designation),
+    jobTitle: normalizeText(body.jobTitle || body.designation || existing.jobTitle || existing.designation),
+    joiningDate: normalizeText(body.joiningDate ?? existing.joiningDate),
+    status: normalizeText(body.status || existing.status || 'active').toLowerCase(),
+    updatedAt: new Date().toISOString(),
+    createdAt: existing.createdAt || new Date().toISOString()
+  }
+}
+
+const buildDemoManager = (body = {}, existing = {}) => {
+  const name = normalizeText(body.name || existing.name)
+  const email = normalizeEmail(body.email || existing.email)
+  const loginEmail = normalizeEmail(body.loginEmail || body.email || existing.loginEmail || existing.email)
+
+  return {
+    ...existing,
+    ...body,
+    id: existing.id || existing._id || body.employeeCode || `mgr-${Date.now()}`,
+    _id: existing._id || existing.id || body.employeeCode || `mgr-${Date.now()}`,
+    name,
+    email,
+    loginEmail,
+    role: 'manager',
+    phone: normalizeText(body.phone ?? existing.phone),
+    employeeCode: normalizeUpper(body.employeeCode || body.managerCode || existing.employeeCode),
+    designation: normalizeText(body.designation ?? existing.designation),
+    departmentId: normalizeText(body.departmentId || body.department || existing.departmentId),
+    departmentName: normalizeText(body.departmentName || body.department || existing.departmentName),
+    status: normalizeText(body.status || existing.status || 'active').toLowerCase(),
+    assignedEmployeeIds: Array.isArray(body.assignedEmployeeIds || body.assignedEmployees)
+      ? [...new Set((body.assignedEmployeeIds || body.assignedEmployees).map((item) => normalizeText(item)).filter(Boolean))]
+      : ensureArray(existing.assignedEmployeeIds),
+    updatedAt: new Date().toISOString(),
+    createdAt: existing.createdAt || new Date().toISOString()
+  }
+}
+
+const todayKey = () => new Date().toISOString().slice(0, 10)
+
+const employeeForAttendance = (db, employeeId) => ensureArray(db.employees).find((employee) => (
+  [employee.id, employee._id, employee.employeeId, employee.employeeCode].map(String).includes(String(employeeId))
+))
+
+const normalizeDemoAttendance = (db, body = {}, existing = {}) => {
+  const employee = employeeForAttendance(db, body.employeeId || existing.employeeId)
+  const date = normalizeText(body.date || existing.date || todayKey()).slice(0, 10)
+  const checkIn = body.checkIn ?? existing.checkIn ?? ''
+  const checkOut = body.checkOut ?? existing.checkOut ?? ''
+  const checkInDate = checkIn ? new Date(`${date}T${String(checkIn).slice(0, 5)}:00`) : null
+  const checkOutDate = checkOut ? new Date(`${date}T${String(checkOut).slice(0, 5)}:00`) : null
+  const workingHours = checkInDate && checkOutDate && !Number.isNaN(checkInDate.getTime()) && !Number.isNaN(checkOutDate.getTime())
+    ? Math.max(0, Number(((checkOutDate.getTime() - checkInDate.getTime()) / 36e5).toFixed(2)))
+    : Number(body.workingHours ?? existing.workingHours ?? 0)
+
+  return {
+    ...existing,
+    ...body,
+    id: existing.id || existing._id || `att-${Date.now()}`,
+    _id: existing._id || existing.id || `att-${Date.now()}`,
+    employeeId: normalizeText(body.employeeId || existing.employeeId || employee?.employeeId || employee?.id),
+    employeeName: normalizeText(body.employeeName || existing.employeeName || employee?.name || 'Employee'),
+    name: normalizeText(body.employeeName || existing.employeeName || employee?.name || 'Employee'),
+    departmentId: normalizeText(body.departmentId || existing.departmentId || employee?.departmentId || employee?.department || ''),
+    departmentName: normalizeText(body.departmentName || existing.departmentName || employee?.departmentName || employee?.department || ''),
+    department: normalizeText(body.department || existing.department || employee?.departmentName || employee?.department || ''),
+    date,
+    dateKey: date,
+    checkIn,
+    checkOut,
+    workingHours,
+    status: normalizeText(body.status || existing.status || 'present').toLowerCase(),
+    updatedAt: new Date().toISOString(),
+    createdAt: existing.createdAt || new Date().toISOString()
+  }
+}
+
+const filterDemoAttendance = (db, params = {}) => {
+  const search = normalizeEmail(params.search || '')
+  const employeeId = normalizeText(params.employeeId || params.personId || 'all')
+  const departmentId = normalizeText(params.departmentId || params.department || 'all')
+  const status = normalizeText(params.status || 'all').toLowerCase()
+  const date = normalizeText(params.date || params.dateKey || '')
+  const month = normalizeText(params.month || '')
+  const year = normalizeText(params.year || '')
+
+  return ensureArray(db.attendance).filter((row) => {
+    const rowDate = String(row.date || row.dateKey || '').slice(0, 10)
+    const rowMonth = rowDate.slice(5, 7)
+    const rowYear = rowDate.slice(0, 4)
+    const rowDepartment = normalizeText(row.departmentId || row.department || row.departmentName)
+    const departmentOk = departmentId === 'all' || !departmentId || rowDepartment === departmentId || normalizeEmail(rowDepartment) === normalizeEmail(departmentId)
+    const employeeOk = employeeId === 'all' || !employeeId || [row.employeeId, row.employeeCode, row.id, row._id].map(String).includes(String(employeeId))
+    const statusOk = status === 'all' || !status || normalizeText(row.status).toLowerCase() === status
+    const dateOk = !date || rowDate === date
+    const monthOk = !month || rowMonth === String(month).padStart(2, '0')
+    const yearOk = !year || rowYear === String(year)
+    const searchOk = !search || [
+      row.employeeName,
+      row.name,
+      row.employeeId,
+      row.departmentName,
+      row.department,
+      row.departmentId,
+      row.status
+    ].filter(Boolean).join(' ').toLowerCase().includes(search)
+    return departmentOk && employeeOk && statusOk && dateOk && monthOk && yearOk && searchOk
+  })
+}
+
 export const isDemoMode = () => {
   const explicit = String(import.meta.env.VITE_FRONTEND_ONLY || '').toLowerCase()
   if (explicit === 'true') return true
@@ -412,100 +687,13 @@ export const resetDemoData = () => {
   localStorage.removeItem(DEMO_DB_KEY)
 }
 
-if (!isDemoMode()) {
-  resetDemoData()
-}
-
 export const generateMoreDemoData = (count = 25) => {
-  const db = ensureModuleSeedData(getDb())
+  const db = getDb()
   const safeCount = Math.max(1, Math.min(200, Number(count) || 25))
-  const pad = (n) => String(n).padStart(3, '0')
-
-  for (let i = 1; i <= safeCount; i += 1) {
-    const idx = Date.now() + i
-    const empId = `emp-x-${pad(i)}`
-    const deptId = i % 2 === 0 ? 'dep-01' : 'dep-02'
-    const deptName = deptId === 'dep-01' ? 'Engineering' : 'Design'
-    const employee = {
-      id: empId,
-      employeeId: `EMPX${pad(i)}`,
-      name: `Demo Employee ${i}`,
-      role: i % 3 === 0 ? 'Analyst' : 'Engineer',
-      department: deptName,
-      departmentId: deptId,
-      status: 'active'
-    }
-    db.employees.push(employee)
-
-    db.documents.push({
-      id: `doc-x-${idx}`,
-      title: `Demo Document ${i}`,
-      employeeId: empId,
-      employeeName: employee.name,
-      category: i % 2 === 0 ? 'id-proof' : 'address-proof',
-      status: i % 5 === 0 ? 'pending' : 'active',
-      verified: i % 4 !== 0,
-      fileUrl: '/uploads/documents/demo-uploaded-file.pdf',
-      createdAt: new Date().toISOString()
-    })
-
-    db.attendance.push({
-      id: `att-x-${idx}`,
-      employeeId: empId,
-      employeeName: employee.name,
-      departmentId: deptId,
-      date: new Date().toISOString().slice(0, 10),
-      checkIn: '09:15',
-      checkOut: '18:05',
-      status: i % 7 === 0 ? 'late' : 'present',
-      workingHours: 8.2
-    })
-
-    db.payroll.push({
-      id: `pay-x-${idx}`,
-      employeeId: empId,
-      employeeName: employee.name,
-      month: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`,
-      netSalary: 45000 + (i * 700),
-      status: 'processed'
-    })
-
-    db.tasks.push({
-      id: `task-x-${idx}`,
-      title: `Demo Task ${i}`,
-      status: i % 3 === 0 ? 'completed' : 'in-progress',
-      dueDate: new Date(Date.now() + (i * 86400000)).toISOString(),
-      priority: i % 4 === 0 ? 'high' : 'medium'
-    })
-
-    db.tickets.push({
-      id: `tic-x-${idx}`,
-      ticketNo: `TCK-${1000 + i}`,
-      subject: `Demo Support Request ${i}`,
-      description: 'Auto-generated demo ticket',
-      status: i % 4 === 0 ? 'closed' : 'open',
-      priority: i % 5 === 0 ? 'high' : 'medium',
-      createdAt: new Date().toISOString(),
-      messages: []
-    })
-
-    db.reports.push({
-      id: `rep-x-${idx}`,
-      title: `Generated Report ${i}`,
-      createdAt: new Date().toISOString()
-    })
-
-    db.globalUsers.push({
-      id: `gu-x-${idx}`,
-      name: `Global User ${i}`,
-      email: `global${i}@demo.com`,
-      status: i % 6 === 0 ? 'inactive' : 'active'
-    })
-  }
-
   saveDb(db)
   return {
-    generated: safeCount,
+    generated: 0,
+    requested: safeCount,
     totals: {
       employees: db.employees.length,
       attendance: db.attendance.length,
@@ -522,26 +710,372 @@ export const generateMoreDemoData = (count = 25) => {
 export const handleDemoRequest = async (config) => {
   const method = String(config?.method || 'get').toLowerCase()
   const path = normalizePath(config?.url)
-  const db = ensureModuleSeedData(getDb())
+  const db = getDb()
   const maps = listMap(db)
   const currentUser = getStoredUser() || { id: db.users[0].id, name: db.users[0].name, email: db.users[0].email, role: db.users[0].role }
+  const mapDepartmentRow = (item = {}) => {
+    const id = String(item.id || item._id || `dep-${Date.now()}`)
+    const employees = ensureArray(db.employees).filter((employee) => String(employee.departmentId || '') === id)
+    return {
+      ...item,
+      id,
+      _id: id,
+      name: normalizeText(item.name || item.department || item.title),
+      code: normalizeText(item.code || item.name || item.department).toUpperCase().replace(/\s+/g, '_').replace(/[^A-Z0-9_-]/g, ''),
+      description: normalizeText(item.description),
+      managerId: normalizeText(item.managerId || item.departmentHead),
+      managerName: normalizeText(item.managerName || item.departmentHeadName || item.manager),
+      departmentHead: normalizeText(item.departmentHead || item.managerId),
+      departmentHeadName: normalizeText(item.departmentHeadName || item.managerName || item.manager),
+      parentDepartmentId: normalizeText(item.parentDepartmentId),
+      sortOrder: Number(item.sortOrder || 0),
+      status: normalizeText(item.status || 'active').toLowerCase(),
+      employeeCount: employees.length,
+      createdAt: item.createdAt || new Date().toISOString(),
+      updatedAt: item.updatedAt || item.createdAt || new Date().toISOString()
+    }
+  }
 
   if ((path.includes('/export') || path.endsWith('/payslip')) && method === 'get') {
     return ok(config, csvBlob('id,name,value\n1,demo,ok'))
   }
 
   if (path === '/auth/login' && method === 'post') {
-    const body = typeof config.data === 'string' ? safeParse(config.data, {}) : (config.data || {})
+    const body = requestBody(config)
     const identifier = String(body.identifier || '').toLowerCase().trim()
     const password = String(body.password || '').trim()
-    const user = db.users.find((u) => (u.email.toLowerCase() === identifier || u.id.toLowerCase() === identifier || u.role.toLowerCase() === identifier) && u.password === password)
-      || db.users.find((u) => u.password === password)
+    const user = db.users.find((u) => (
+      normalizeEmail(u.email) === identifier ||
+      normalizeEmail(u.loginEmail || u.email) === identifier ||
+      String(u.id || '').toLowerCase() === identifier ||
+      String(u.role || '').toLowerCase() === identifier
+    ) && u.password === password && String(u.status || 'active').toLowerCase() === 'active')
     if (!user) return ok(config, { message: 'Invalid credentials' }, 401)
-    const sessionUser = { id: user.id, name: user.name, email: user.email, role: user.role }
+    const sessionUser = { id: user.id, name: user.name, email: user.loginEmail || user.email, role: user.role }
     return ok(config, { token: `demo-token-${user.role}`, user: sessionUser, redirectUrl: roleRedirectMap[String(user.role || '').toLowerCase()] || '/login' })
   }
 
   if (path === '/auth/me' && method === 'get') return ok(config, { user: currentUser })
+
+  if (path === '/attendance/roster' && method === 'get') {
+    const params = config?.params || {}
+    const search = normalizeEmail(params.search || '')
+    const status = normalizeText(params.status || 'all').toLowerCase()
+    const items = ensureArray(db.employees)
+      .filter((employee) => status === 'all' || normalizeText(employee.status || 'active').toLowerCase() === status)
+      .filter((employee) => !search || [
+        employee.name,
+        employee.employeeName,
+        employee.employeeId,
+        employee.employeeCode,
+        employee.email,
+        employee.department,
+        employee.departmentName,
+        employee.departmentId
+      ].filter(Boolean).join(' ').toLowerCase().includes(search))
+      .map((employee) => ({
+        ...employee,
+        id: employee.id || employee._id || employee.employeeId,
+        _id: employee._id || employee.id || employee.employeeId,
+        employeeId: employee.employeeId || employee.employeeCode || employee.id,
+        employeeCode: employee.employeeCode || employee.employeeId || employee.id,
+        employeeName: employee.employeeName || employee.name,
+        name: employee.name || employee.employeeName,
+        role: employee.role || 'employee'
+      }))
+    return ok(config, { items, data: items })
+  }
+
+  if (path === '/attendance' && method === 'get') {
+    const items = filterDemoAttendance(db, config?.params || {})
+    return ok(config, { items, data: items })
+  }
+
+  if (path === '/attendance/today' && method === 'get') {
+    const items = filterDemoAttendance(db, { ...(config?.params || {}), date: config?.params?.date || todayKey() })
+    return ok(config, { items, data: items, summary: summarizeAttendance(items) })
+  }
+
+  if (path === '/attendance/monthly' && method === 'get') {
+    const items = filterDemoAttendance(db, config?.params || {})
+    return ok(config, { data: { records: items, summary: summarizeAttendance(items) }, items })
+  }
+
+  if (path === '/attendance/my-today' && method === 'get') {
+    const current = ensureArray(db.attendance).find((row) => String(row.date || '').slice(0, 10) === todayKey()) || null
+    return ok(config, { data: current ? { ...current, faceEnrolled: true } : null })
+  }
+
+  if ((path === '/attendance/manual' || path === '/attendance/mark') && method === 'post') {
+    const body = requestBody(config)
+    const next = normalizeDemoAttendance(db, body)
+    db.attendance = ensureArray(db.attendance)
+    const existingIndex = db.attendance.findIndex((row) => (
+      String(row.employeeId) === String(next.employeeId) && String(row.date || '').slice(0, 10) === next.date
+    ))
+    if (existingIndex >= 0) db.attendance[existingIndex] = normalizeDemoAttendance(db, next, db.attendance[existingIndex])
+    else db.attendance.unshift(next)
+    saveDb(db)
+    const saved = existingIndex >= 0 ? db.attendance[existingIndex] : next
+    return created(config, { message: existingIndex >= 0 ? 'Attendance updated successfully' : 'Attendance marked successfully', item: saved, data: saved })
+  }
+
+  if (path === '/attendance/check-in' && method === 'post') {
+    const body = requestBody(config)
+    const firstEmployee = ensureArray(db.employees)[0] || {}
+    const next = normalizeDemoAttendance(db, {
+      employeeId: firstEmployee.employeeId || firstEmployee.id || 'emp-001',
+      date: todayKey(),
+      checkIn: new Date().toISOString(),
+      checkOut: '',
+      status: 'present',
+      purpose: body.purpose,
+      purposeLabel: body.purposeLabel
+    })
+    db.attendance = [next, ...ensureArray(db.attendance).filter((row) => !(String(row.employeeId) === String(next.employeeId) && String(row.date || '').slice(0, 10) === next.date))]
+    saveDb(db)
+    return ok(config, { message: 'Check-in recorded', data: next })
+  }
+
+  if (path === '/attendance/check-out' && method === 'post') {
+    const current = ensureArray(db.attendance).find((row) => String(row.date || '').slice(0, 10) === todayKey()) || {}
+    const next = normalizeDemoAttendance(db, { ...current, checkOut: new Date().toISOString(), status: 'present' }, current)
+    db.attendance = [next, ...ensureArray(db.attendance).filter((row) => String(row.id || row._id) !== String(current.id || current._id))]
+    saveDb(db)
+    return ok(config, { message: 'Check-out recorded', data: next })
+  }
+
+  if (/^\/attendance\/[^/]+$/.test(path) && method === 'put') {
+    const id = path.split('/').pop()
+    const body = requestBody(config)
+    db.attendance = ensureArray(db.attendance)
+    const idx = db.attendance.findIndex((row) => [row.id, row._id].map(String).includes(String(id)))
+    const updated = normalizeDemoAttendance(db, body, idx >= 0 ? db.attendance[idx] : { id })
+    if (idx >= 0) db.attendance[idx] = updated
+    else db.attendance.unshift(updated)
+    saveDb(db)
+    return ok(config, { message: 'Attendance updated successfully', item: updated, data: updated })
+  }
+
+  if (path === '/manager/attendance' && method === 'get') {
+    const items = filterDemoAttendance(db, config?.params || {})
+    return ok(config, { items, data: items })
+  }
+
+  if (path === '/manager/attendance/today' && method === 'get') {
+    const items = filterDemoAttendance(db, { ...(config?.params || {}), date: todayKey() })
+    const summary = summarizeAttendance(items)
+    return ok(config, {
+      data: items,
+      cards: {
+        presentToday: summary.present,
+        absentToday: summary.absent,
+        lateToday: summary.late,
+        halfDayToday: summary.halfDay
+      }
+    })
+  }
+
+  if (path === '/manager/attendance/my-today' && method === 'get') {
+    const current = ensureArray(db.attendance).find((row) => String(row.date || '').slice(0, 10) === todayKey()) || null
+    return ok(config, { data: current || { status: 'absent', checkIn: null, checkOut: null, workingHours: 0, date: todayKey() } })
+  }
+
+  if (path === '/manager/attendance/check-in' && method === 'post') {
+    const body = requestBody(config)
+    const manager = ensureArray(db.managers)[0] || {}
+    const next = normalizeDemoAttendance(db, {
+      employeeId: manager.employeeCode || manager.id || 'manager',
+      employeeName: manager.name || 'Manager',
+      departmentId: manager.departmentId || '',
+      departmentName: manager.departmentName || manager.department || '',
+      date: todayKey(),
+      checkIn: new Date().toISOString(),
+      checkOut: '',
+      status: 'present',
+      purpose: body.purpose,
+      purposeLabel: body.purposeLabel
+    })
+    db.attendance = [next, ...ensureArray(db.attendance).filter((row) => !(String(row.employeeId) === String(next.employeeId) && String(row.date || '').slice(0, 10) === next.date))]
+    saveDb(db)
+    return ok(config, { message: 'Check-in recorded', data: next })
+  }
+
+  if (path === '/manager/attendance/check-out' && method === 'post') {
+    const current = ensureArray(db.attendance).find((row) => String(row.date || '').slice(0, 10) === todayKey()) || {}
+    const next = normalizeDemoAttendance(db, { ...current, checkOut: new Date().toISOString(), status: 'present' }, current)
+    db.attendance = [next, ...ensureArray(db.attendance).filter((row) => String(row.id || row._id) !== String(current.id || current._id))]
+    saveDb(db)
+    return ok(config, { message: 'Check-out recorded', data: next })
+  }
+
+  if (path === '/manager/attendance/reset-today' && method === 'post') {
+    const current = ensureArray(db.attendance).find((row) => String(row.date || '').slice(0, 10) === todayKey()) || {}
+    const next = normalizeDemoAttendance(db, { ...current, checkIn: '', checkOut: '', status: 'absent', workingHours: 0 }, current)
+    db.attendance = [next, ...ensureArray(db.attendance).filter((row) => String(row.id || row._id) !== String(current.id || current._id))]
+    saveDb(db)
+    return ok(config, { message: 'Today attendance reset successfully', data: next })
+  }
+
+  if (path === '/manager/attendance/reports' && method === 'get') {
+    const items = filterDemoAttendance(db, config?.params || {})
+    const byEmployee = new Map()
+    for (const row of items) {
+      const key = row.employeeId || row.employeeName || row.id
+      const current = byEmployee.get(key) || {
+        id: key,
+        employeeId: row.employeeId,
+        employeeName: row.employeeName || row.name || 'Employee',
+        designation: row.designation || 'Team Member',
+        present: 0,
+        absent: 0,
+        late: 0,
+        halfDay: 0
+      }
+      const status = normalizeText(row.status).toLowerCase()
+      if (status === 'present') current.present += 1
+      else if (status === 'late') current.late += 1
+      else if (status === 'half-day' || status === 'half_day') current.halfDay += 1
+      else current.absent += 1
+      byEmployee.set(key, current)
+    }
+    return ok(config, { data: { employee: [...byEmployee.values()] } })
+  }
+
+  if (path === '/manager/attendance/alerts' && method === 'get') {
+    const items = filterDemoAttendance(db, config?.params || {})
+    const alerts = items
+      .filter((row) => ['absent', 'late', 'half-day', 'half_day'].includes(normalizeText(row.status).toLowerCase()))
+      .map((row) => ({
+        id: `alert-${row.id || row._id}`,
+        employeeId: row.employeeId,
+        employeeName: row.employeeName || row.name || 'Employee',
+        type: row.status,
+        count: 1,
+        severity: row.status === 'absent' ? 'high' : 'medium'
+      }))
+    return ok(config, { data: alerts })
+  }
+
+  if (/^\/manager\/attendance\/(?!reports$|alerts$)[^/]+$/.test(path) && method === 'get') {
+    const employeeId = path.split('/').pop()
+    const items = filterDemoAttendance(db, { ...(config?.params || {}), employeeId })
+    return ok(config, { data: items, items })
+  }
+
+  if (path === '/admin/employees' && method === 'post') {
+    const body = requestBody(config)
+    const next = buildDemoEmployee(body)
+    const user = upsertDemoUser(db, { record: next, role: 'employee', password: body.password })
+    next.userId = user.id
+    db.employees = ensureArray(db.employees)
+    db.employees.unshift(next)
+    saveDb(db)
+    return created(config, { item: next, data: next, message: `Employee created. Login with ${next.loginEmail || next.email}` })
+  }
+
+  if (/^\/admin\/employees\/[^/]+$/.test(path) && method === 'put') {
+    const id = path.split('/').pop()
+    const body = requestBody(config)
+    db.employees = ensureArray(db.employees)
+    const index = db.employees.findIndex((item) => [item.id, item._id, item.employeeId, item.employeeCode].map(String).includes(String(id)))
+    const updated = buildDemoEmployee(body, index >= 0 ? db.employees[index] : { id })
+    const user = upsertDemoUser(db, { record: updated, role: 'employee', password: body.password })
+    updated.userId = user.id
+    if (index >= 0) db.employees[index] = updated
+    else db.employees.unshift(updated)
+    saveDb(db)
+    return ok(config, { item: updated, data: updated, message: 'Employee updated successfully' })
+  }
+
+  if (/^\/admin\/employees\/[^/]+\/status$/.test(path) && method === 'patch') {
+    const id = path.split('/')[3]
+    const body = requestBody(config)
+    db.employees = ensureArray(db.employees)
+    const index = db.employees.findIndex((item) => [item.id, item._id, item.employeeId, item.employeeCode].map(String).includes(String(id)))
+    const nextStatus = normalizeText(body.status || 'active').toLowerCase()
+    if (index >= 0) {
+      db.employees[index] = { ...db.employees[index], status: nextStatus, updatedAt: new Date().toISOString() }
+      upsertDemoUser(db, { record: db.employees[index], role: 'employee' })
+    }
+    saveDb(db)
+    return ok(config, { item: db.employees[index] || null, data: db.employees[index] || null, message: 'Employee status updated successfully' })
+  }
+
+  if (/^\/admin\/employees\/[^/]+$/.test(path) && method === 'delete') {
+    const id = path.split('/').pop()
+    db.employees = ensureArray(db.employees)
+    const index = db.employees.findIndex((item) => [item.id, item._id, item.employeeId, item.employeeCode].map(String).includes(String(id)))
+    if (index >= 0) {
+      const [removed] = db.employees.splice(index, 1)
+      removeDemoUserForRecord(db, removed)
+    }
+    saveDb(db)
+    return ok(config, { success: true, message: 'Employee deleted successfully' })
+  }
+
+  if (path === '/admin/managers' && method === 'post') {
+    const body = requestBody(config)
+    const next = buildDemoManager(body)
+    const user = upsertDemoUser(db, { record: next, role: 'manager', password: body.password })
+    next.userId = user.id
+    db.managers = ensureArray(db.managers)
+    db.managers.unshift(next)
+    saveDb(db)
+    return created(config, { item: next, data: next, message: `Manager created. Login with ${next.loginEmail || next.email}` })
+  }
+
+  if (/^\/admin\/managers\/[^/]+$/.test(path) && method === 'put') {
+    const id = path.split('/').pop()
+    const body = requestBody(config)
+    db.managers = ensureArray(db.managers)
+    const index = db.managers.findIndex((item) => [item.id, item._id, item.employeeCode].map(String).includes(String(id)))
+    const updated = buildDemoManager(body, index >= 0 ? db.managers[index] : { id })
+    const user = upsertDemoUser(db, { record: updated, role: 'manager', password: body.password })
+    updated.userId = user.id
+    if (index >= 0) db.managers[index] = updated
+    else db.managers.unshift(updated)
+    saveDb(db)
+    return ok(config, { item: updated, data: updated, message: 'Manager updated successfully' })
+  }
+
+  if (/^\/admin\/managers\/[^/]+\/status$/.test(path) && method === 'patch') {
+    const id = path.split('/')[3]
+    const body = requestBody(config)
+    db.managers = ensureArray(db.managers)
+    const index = db.managers.findIndex((item) => [item.id, item._id, item.employeeCode].map(String).includes(String(id)))
+    const nextStatus = normalizeText(body.status || 'active').toLowerCase()
+    if (index >= 0) {
+      db.managers[index] = { ...db.managers[index], status: nextStatus, updatedAt: new Date().toISOString() }
+      upsertDemoUser(db, { record: db.managers[index], role: 'manager' })
+    }
+    saveDb(db)
+    return ok(config, { item: db.managers[index] || null, data: db.managers[index] || null, message: 'Manager status updated successfully' })
+  }
+
+  if (/^\/admin\/managers\/[^/]+\/assign-employees$/.test(path) && method === 'patch') {
+    const id = path.split('/')[3]
+    const body = requestBody(config)
+    db.managers = ensureArray(db.managers)
+    const index = db.managers.findIndex((item) => [item.id, item._id, item.employeeCode].map(String).includes(String(id)))
+    if (index >= 0) {
+      db.managers[index] = buildDemoManager({ ...db.managers[index], assignedEmployeeIds: body.assignedEmployeeIds || body.assignedEmployees || [] }, db.managers[index])
+    }
+    saveDb(db)
+    return ok(config, { item: db.managers[index] || null, data: db.managers[index] || null, message: 'Team assignment updated' })
+  }
+
+  if (/^\/admin\/managers\/[^/]+$/.test(path) && method === 'delete') {
+    const id = path.split('/').pop()
+    db.managers = ensureArray(db.managers)
+    const index = db.managers.findIndex((item) => [item.id, item._id, item.employeeCode].map(String).includes(String(id)))
+    if (index >= 0) {
+      const [removed] = db.managers.splice(index, 1)
+      removeDemoUserForRecord(db, removed)
+    }
+    saveDb(db)
+    return ok(config, { success: true, message: 'Manager deleted successfully' })
+  }
 
   if (path === '/employee/dashboard' && method === 'get') {
     const todayDate = new Date().toISOString().slice(0, 10)
@@ -859,12 +1393,120 @@ export const handleDemoRequest = async (config) => {
     if (path === '/employee/documents' && method === 'get') {
       return ok(config, { data: { items: db.documents.filter((d) => d.employeeId === 'emp-001'), required: { requiredCategories: ['id-proof', 'address-proof', 'bank'], missingCategories: ['bank'], uploadedCount: 2, missingCount: 1 } } })
     }
-    if (path === '/employee/documents' && method === 'post') return created(config, { message: 'Document uploaded successfully', data: {} })
+  if (path === '/employee/documents' && method === 'post') return created(config, { message: 'Document uploaded successfully', data: {} })
     if (/^\/employee\/documents\/[^/]+$/.test(path) && method === 'get') {
       const id = path.split('/').pop()
       return ok(config, { data: db.documents.find((d) => d.id === id) || db.documents[0] })
     }
     if (/^\/employee\/documents\/[^/]+$/.test(path) && (method === 'put' || method === 'delete')) return ok(config, { message: method === 'put' ? 'Document updated' : 'Document deleted' })
+  }
+
+  if (path === '/admin/departments' && method === 'get') {
+    const params = config?.params || {}
+    const search = normalizeText(params.search).toLowerCase()
+    const status = normalizeText(params.status || 'all').toLowerCase()
+    const items = ensureArray(db.departments)
+      .map(mapDepartmentRow)
+      .filter((item) => (status === 'all' ? true : String(item.status || '').toLowerCase() === status))
+      .filter((item) => !search || [
+        item.name,
+        item.code,
+        item.description,
+        item.managerName
+      ].filter(Boolean).join(' ').toLowerCase().includes(search))
+      .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+    return ok(config, { items, data: items })
+  }
+
+  if (path === '/admin/departments' && method === 'post') {
+    const body = requestBody(config)
+    const next = mapDepartmentRow({
+      id: `dep-${Date.now()}`,
+      name: body.name || 'New Department',
+      code: body.code || body.name || 'DEPARTMENT',
+      description: body.description || '',
+      managerId: body.managerId || '',
+      managerName: body.managerName || '',
+      departmentHead: body.managerId || '',
+      departmentHeadName: body.managerName || '',
+      parentDepartmentId: body.parentDepartmentId || '',
+      sortOrder: Number(body.sortOrder || 0),
+      status: body.status || 'active',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
+    db.departments.unshift(next)
+    saveDb(db)
+    return created(config, { item: next, data: next, message: 'Department created successfully' })
+  }
+
+  if (/^\/admin\/departments\/[^/]+\/employees$/.test(path) && method === 'get') {
+    const departmentId = path.split('/')[3]
+    const department = ensureArray(db.departments).map(mapDepartmentRow).find((item) => String(item.id) === String(departmentId))
+    if (!department) return ok(config, { message: 'Department not found' }, 404)
+    const employees = ensureArray(db.employees)
+      .filter((employee) => String(employee.departmentId || '') === String(departmentId))
+      .map((employee) => ({
+        ...employee,
+        id: employee.id || employee._id || employee.employeeId,
+        _id: employee._id || employee.id || employee.employeeId
+      }))
+    return ok(config, { item: department, data: { department, employees } })
+  }
+
+  if (/^\/admin\/departments\/[^/]+$/.test(path) && method === 'put') {
+    const departmentId = path.split('/').pop()
+    const body = requestBody(config)
+    const index = ensureArray(db.departments).findIndex((item) => String(item.id || item._id) === String(departmentId))
+    if (index === -1) return ok(config, { message: 'Department not found' }, 404)
+
+    const current = mapDepartmentRow(db.departments[index])
+    const updated = mapDepartmentRow({
+      ...current,
+      ...body,
+      id: departmentId,
+      updatedAt: new Date().toISOString()
+    })
+    db.departments[index] = updated
+
+    if (Array.isArray(body.employeeIds)) {
+      const nextIds = [...new Set(body.employeeIds.map((item) => String(item)))]
+      db.employees = ensureArray(db.employees).map((employee) => {
+        const employeeId = String(employee.id || employee._id || employee.employeeId)
+        if (nextIds.includes(employeeId)) {
+          return {
+            ...employee,
+            departmentId,
+            department: updated.name,
+            departmentName: updated.name
+          }
+        }
+        if (String(employee.departmentId || '') === String(departmentId)) {
+          return {
+            ...employee,
+            departmentId: '',
+            department: 'Unassigned',
+            departmentName: 'Unassigned'
+          }
+        }
+        return employee
+      })
+    }
+
+    saveDb(db)
+    return ok(config, { item: mapDepartmentRow(updated), data: mapDepartmentRow(updated), message: 'Department updated successfully' })
+  }
+
+  if (/^\/admin\/departments\/[^/]+$/.test(path) && method === 'delete') {
+    const departmentId = path.split('/').pop()
+    db.departments = ensureArray(db.departments).filter((item) => String(item.id || item._id) !== String(departmentId))
+    db.employees = ensureArray(db.employees).map((employee) => (
+      String(employee.departmentId || '') === String(departmentId)
+        ? { ...employee, departmentId: '', department: 'Unassigned', departmentName: 'Unassigned' }
+        : employee
+    ))
+    saveDb(db)
+    return ok(config, { message: 'Department deleted successfully', success: true })
   }
 
   if (path === '/admin/dashboard' && method === 'get') {
@@ -1207,11 +1849,42 @@ export const handleDemoRequest = async (config) => {
     return ok(config, { data: { revenue: 120000, leads: 320, winRate: 42 } })
   }
   if (path === '/super-admin/system-settings' && method === 'get') {
-    return ok(config, { items: [
-      { _id: 'ss-01', group: 'General Settings', key: 'general_settings', value: { appName: 'HRMS Demo', supportEmail: 'support@demo.com' }, description: 'General application settings' },
-      { _id: 'ss-02', group: 'Date Format', key: 'date_format', value: { format: 'DD-MM-YYYY' }, description: 'Date format setting' },
-      { _id: 'ss-03', group: 'Timezone Settings', key: 'timezone_settings', value: { timezone: 'Asia/Kolkata' }, description: 'Timezone selection' }
-    ] })
+    return ok(config, {
+      data: {
+        id: 'ss-demo',
+        sections: [],
+        settingsBySection: {
+          general_settings: { appName: 'HRMS Demo', supportEmail: 'support@demo.com', supportPhone: '', businessEmail: '' },
+          email_settings: { enabled: false, smtpHost: 'smtp.gmail.com', smtpPort: 587, smtpUser: '', smtpPassword: '', fromEmail: 'no-reply@demo.com', fromName: 'HRMS Demo', secure: false },
+          sms_settings: { enabled: false, provider: 'Twilio', senderId: 'HRMS', accountSid: '', apiKey: '' },
+          whatsapp_settings: { enabled: false, provider: 'Meta Cloud API', phoneNumberId: 'WHATSAPP-001', businessAccountId: '', accessToken: '' },
+          notification_templates: { welcome: 'Welcome to HRMS. Your account is now active.', passwordReset: 'Use the secure reset link to update your password.', invoiceGenerated: 'A new invoice is available in your billing workspace.', maintenanceNotice: 'The platform is currently under scheduled maintenance.' },
+          timezone_settings: { timezone: 'Asia/Kolkata' },
+          currency_settings: { currency: 'INR' },
+          language_settings: { defaultLanguage: 'en' },
+          theme_management: { theme: 'light' },
+          branding_settings: { primaryColor: '#4f67f7', logoUrl: '', faviconUrl: '' },
+          date_format: { format: 'DD-MM-YYYY' },
+          file_upload_limits: { maxMb: 25, allowedFileTypes: 'pdf,doc,docx,xls,xlsx,png,jpg,jpeg' },
+          maintenance_mode: { enabled: false, message: 'The platform is currently under scheduled maintenance. Please try again later.', startsAt: '', endsAt: '' },
+          application_version: { version: 'v2.1.0', releaseChannel: 'stable' }
+        },
+        updatedAt: new Date().toISOString(),
+        updatedByName: 'Demo'
+      }
+    })
+  }
+  if (path === '/super-admin/system-settings' && method === 'put') {
+    return ok(config, {
+      data: {
+        id: 'ss-demo',
+        sections: [],
+        settingsBySection: config?.data?.settingsBySection || { [config?.data?.sectionKey || 'general_settings']: config?.data?.value || {} },
+        updatedAt: new Date().toISOString(),
+        updatedByName: 'Demo'
+      },
+      message: 'System settings saved successfully'
+    })
   }
   // Support Center (strict shapes for unified module pages)
   if (path === '/super-admin/support/tickets' && method === 'get') {

@@ -49,7 +49,7 @@ function ManagerDashboardPage() {
     setError('')
     try {
       const response = await getManagerDashboard()
-      setDashboard(response?.data || null)
+      setDashboard(response?.data || response || null)
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Failed to load manager dashboard')
     } finally {
@@ -149,33 +149,26 @@ function ManagerDashboardPage() {
   }))
 
   const taskStatusChart = normalizedDashboard?.taskStatusChart || []
-  const taskStatusChartDisplay = taskStatusChart.length ? taskStatusChart : [
-    { status: 'active', count: 3 },
-    { status: 'completed', count: 5 },
-    { status: 'overdue', count: 2 }
-  ]
+  const taskStatusChartDisplay = taskStatusChart.length ? taskStatusChart : []
   const attendanceMiniChart = [
-    { name: 'Present', value: Number(normalizedDashboard?.cards?.presentToday ?? 0) || 6, color: '#22c55e' },
-    { name: 'Absent', value: Number(normalizedDashboard?.cards?.absentToday ?? 0) || 2, color: '#f97316' },
-    { name: 'Late', value: 1, color: '#eab308' }
+    { name: 'Present', value: Number(normalizedDashboard?.cards?.presentToday ?? 0), color: '#22c55e' },
+    { name: 'Absent', value: Number(normalizedDashboard?.cards?.absentToday ?? 0), color: '#f97316' },
+    { name: 'Late', value: Number(normalizedDashboard?.cards?.lateToday ?? 0), color: '#eab308' }
   ]
+  const hasAttendanceMiniData = attendanceMiniChart.some((item) => Number(item.value || 0) > 0)
   const performanceTrend = (normalizedDashboard?.teamPerformanceSummary || []).length
     ? normalizedDashboard.teamPerformanceSummary.slice(0, 6).map((item, index) => ({ name: `E${index + 1}`, score: Number(item.averageScore ?? 0) }))
-    : [
-        { name: 'W1', score: 62 },
-        { name: 'W2', score: 71 },
-        { name: 'W3', score: 69 },
-        { name: 'W4', score: 78 },
-        { name: 'W5', score: 74 }
-      ]
-  const leaveBalance = normalizedDashboard?.leaveBalance || { casual: 8, sick: 6, earned: 10 }
+    : []
+  const leaveBalance = normalizedDashboard?.leaveBalance || { casual: 0, sick: 0, earned: 0 }
   const totalLeaveDays = Number(leaveBalance?.casual || 0) + Number(leaveBalance?.sick || 0) + Number(leaveBalance?.earned || 0)
   const primaryAttendance = normalizedDashboard?.todayAttendancePreview?.[0] || {}
+  const displayName = normalizedDashboard?.profile?.name || 'there'
+  const displayMonth = normalizedDashboard?.currentMonthLabel || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
   const myStats = [
     {
       title: 'Attendance',
       value: String(primaryAttendance?.status || 'present').toUpperCase(),
-      trend: `Checked in at ${primaryAttendance?.checkIn || '11:21 pm'}`,
+      trend: `Checked in at ${primaryAttendance?.checkIn || '-'}`,
       icon: CalendarCheck2,
       trendTone: primaryAttendance?.status === 'present' ? 'success' : 'warning'
     },
@@ -211,13 +204,10 @@ function ManagerDashboardPage() {
   ]
   const myAnnouncements = Array.isArray(normalizedDashboard?.notifications) && normalizedDashboard.notifications.length
     ? normalizedDashboard.notifications
-    : [{ id: 'ann-01', title: 'Townhall Friday', message: 'Monthly townhall at 5 PM.' }]
+    : []
   const myHolidays = Array.isArray(normalizedDashboard?.upcomingHolidays) && normalizedDashboard.upcomingHolidays.length
     ? normalizedDashboard.upcomingHolidays
-    : [
-        { name: 'Independence Day', date: `${new Date().getFullYear()}-08-15` },
-        { name: 'Gandhi Jayanti', date: `${new Date().getFullYear()}-10-02` }
-      ]
+    : []
 
   const quickActions = [
     { label: 'View Attendance', onClick: () => navigate('/manager/attendance') },
@@ -264,7 +254,7 @@ function ManagerDashboardPage() {
         <>
           <div className="panel orbit-hello">
             <div>
-              <h2>{getGreeting()}, John!</h2>
+              <h2>{getGreeting()}, {displayName}!</h2>
               <p>Here's what's happening with your work today.</p>
             </div>
             <div className="actions-row">
@@ -279,7 +269,7 @@ function ManagerDashboardPage() {
               <article className="panel">
                 <div className="panel-head">
                   <h3>This Month Attendance</h3>
-                  <span className="badge badge-info">May 2024</span>
+                  <span className="badge badge-info">{displayMonth}</span>
                 </div>
                 <div className="orbit-calendar">
                   {calendarRows.map((row, ridx) => row.map((cell, cidx) => (
@@ -314,20 +304,20 @@ function ManagerDashboardPage() {
                   <h3>Recent Announcements</h3>
                   <Button variant="ghost" onClick={() => navigate('/manager/notifications')}>View All</Button>
                 </div>
-                <ul className="list">
+                {myAnnouncements.length ? <ul className="list">
                   {myAnnouncements.slice(0, 2).map((item) => (
                     <li key={item.id}><strong>{item.title}</strong><br />{item.message}</li>
                   ))}
-                </ul>
+                </ul> : <EmptyState title="No announcements" description="Updates from HR/Admin appear here." />}
               </article>
 
               <article className="panel">
                 <div className="panel-head"><h3>Upcoming Holidays</h3></div>
-                <ul className="list">
+                {myHolidays.length ? <ul className="list">
                   {myHolidays.slice(0, 3).map((holiday) => (
                     <li key={`${holiday.name}-${holiday.date}`}><strong>{holiday.name}</strong><br />{holiday.date}</li>
                   ))}
-                </ul>
+                </ul> : <EmptyState title="No holidays" description="Upcoming holidays appear here." />}
               </article>
             </div>
           )}
@@ -353,7 +343,9 @@ function ManagerDashboardPage() {
       {!isMyDashboard ? <motion.div className="dashboard-main-grid" {...reveal} transition={{ ...reveal.transition, delay: 0.1 }}>
         <article className="panel dashboard-float-card">
           <div className="panel-head"><h3>Task Status Chart</h3></div>
-          {loading ? <LoadingSkeleton rows={4} /> : (
+          {loading ? <LoadingSkeleton rows={4} /> : taskStatusChartDisplay.length === 0 ? (
+            <EmptyState title="No task data" description="Team task status appears once tasks are created." />
+          ) : (
             <div style={{ height: 280 }}>
               <ResponsiveContainer width="100%" height="100%" minWidth={220} minHeight={220}>
                 <BarChart data={taskStatusChartDisplay}>
@@ -400,7 +392,7 @@ function ManagerDashboardPage() {
         <article className="panel dashboard-float-card">
           <div className="panel-head"><h3>Today Attendance Preview</h3></div>
           {loading ? <LoadingSkeleton rows={4} /> : attendanceRows.length === 0 ? (
-            <div style={{ height: 220 }}>
+            hasAttendanceMiniData ? <div style={{ height: 220 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={attendanceMiniChart} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78} paddingAngle={3}>
@@ -409,7 +401,7 @@ function ManagerDashboardPage() {
                   <Tooltip contentStyle={{ background: 'var(--panel-tint)', border: '1px solid var(--line)', borderRadius: 10 }} />
                 </PieChart>
               </ResponsiveContainer>
-            </div>
+            </div> : <EmptyState title="No attendance data" description="Team attendance for today appears here." />
           ) : (
             <DataTable
               columns={[
@@ -431,7 +423,7 @@ function ManagerDashboardPage() {
         <article className="panel dashboard-float-card">
           <div className="panel-head"><h3>Team Performance Summary</h3></div>
           {loading ? <LoadingSkeleton rows={4} /> : performanceRows.length === 0 ? (
-            <div style={{ height: 220 }}>
+            performanceTrend.length ? <div style={{ height: 220 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={performanceTrend}>
                   <CartesianGrid stroke="rgba(255,255,255,0.12)" strokeDasharray="4 4" />
@@ -441,7 +433,7 @@ function ManagerDashboardPage() {
                   <Line type="monotone" dataKey="score" stroke="#22d3ee" strokeWidth={3} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
-            </div>
+            </div> : <EmptyState title="No performance records" description="Team review summaries appear here after reviews are logged." />
           ) : (
             <DataTable
               columns={[

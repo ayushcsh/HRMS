@@ -27,7 +27,7 @@ function SectionPage({ module, page }) {
   if (module === 'Audit & Security') return <Suspense fallback={moduleFallback}><AuditSecurityModulePage page={page} /></Suspense>
   if (module === 'Integrations') return <Suspense fallback={moduleFallback}><IntegrationsModulePage page={page} /></Suspense>
   if (module === 'AI Center') return <Suspense fallback={moduleFallback}><AICenterModulePage page={page} /></Suspense>
-  if (module === 'Backup & Restore') return <Suspense fallback={moduleFallback}><BackupRestoreModulePage page={page} /></Suspense>
+  if (module === 'Backup') return <Suspense fallback={moduleFallback}><BackupRestoreModulePage page={page} /></Suspense>
   if (module === 'Reports') return <Suspense fallback={moduleFallback}><ReportsModulePage page={page} /></Suspense>
   if (module === 'System Settings') return <Suspense fallback={moduleFallback}><SystemSettingsModulePage page={page} /></Suspense>
   if (module === 'Feature Management') return <Suspense fallback={moduleFallback}><FeatureManagementModulePage page={page} /></Suspense>

@@ -103,7 +103,6 @@ function DashboardPage() {
 
   const revenueDeals = useMemo(() => {
     const source = displayOverview?.revenueDeals || []
-    if (revenueView === '12m') return source.slice(-12)
     if (revenueView === 'year') return source
     return source.slice(-6)
   }, [displayOverview, revenueView])
@@ -186,9 +185,9 @@ function DashboardPage() {
   const primaryCards = cards
   const secondaryCards = []
   const heroSignals = [
-    { label: 'Uptime', value: systemHealth.uptime || 'N/A', tone: 'blue' },
-    { label: 'Growth', value: `${revenueGrowth >= 0 ? '+' : ''}${revenueGrowth.toFixed(1)}%`, tone: revenueGrowth >= 0 ? 'green' : 'orange' },
-    { label: 'Open Tickets', value: String(support.openTickets ?? 0), tone: 'orange' }
+    { label: 'Uptime', value: systemHealth.uptime || 'N/A', tone: 'blue', icon: Activity },
+    { label: 'Growth', value: `${revenueGrowth >= 0 ? '+' : ''}${revenueGrowth.toFixed(1)}%`, tone: revenueGrowth >= 0 ? 'green' : 'orange', icon: BarChart3 },
+    { label: 'Open Tickets', value: String(support.openTickets ?? 0), tone: 'orange', icon: LifeBuoy }
   ]
 
   return (
@@ -208,12 +207,18 @@ function DashboardPage() {
       </section>
 
       <div className="dashboard-hero-signals" aria-label="Executive summary">
-        {heroSignals.map((item) => (
+        {heroSignals.map((item) => {
+          const SignalIcon = item.icon
+          return (
           <div key={item.label} className={`hero-signal-chip ${item.tone}`}>
-            <span>{item.label}</span>
-            <strong>{item.value}</strong>
+            <span className="hero-signal-icon" aria-hidden="true"><SignalIcon size={18} strokeWidth={2.4} /></span>
+            <div className="hero-signal-copy">
+              <span>{item.label}</span>
+              <strong>{item.value}</strong>
+            </div>
           </div>
-        ))}
+          )
+        })}
       </div>
 
       <div className="panel dashboard-header-actions">
@@ -301,7 +306,6 @@ function DashboardPage() {
             <div className="tabs-row">
               {[
                 { key: '6m', label: 'Last 6 months' },
-                { key: '12m', label: '12 months' },
                 { key: 'year', label: 'This year' }
               ].map((tab) => (
                 <button key={tab.key} type="button" className={`chip-btn ${revenueView === tab.key ? 'active' : ''}`} onClick={() => setRevenueView(tab.key)}>{tab.label}</button>

@@ -2,15 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import Button from '../../../components/ui/Button'
 import EmptyState from '../../../components/ui/EmptyState'
 import FilterDropdown from '../../../components/ui/FilterDropdown'
-import Modal from '../../../components/ui/Modal'
 import PageHeader from '../../../components/ui/PageHeader'
 import { useAuth } from '../../../hooks/useAuth'
+import { createFeedback, listFeedback, updateFeedback } from '../../../api/feedbackApi'
 import FeedbackDetailsModal from './FeedbackDetailsModal'
 import FeedbackFormModal from './FeedbackFormModal'
 import FeedbackStatsCards from './FeedbackStatsCards'
 import FeedbackTable from './FeedbackTable'
-
-const STORAGE_KEY = 'employee_feedback_v1'
 
 const statusOptions = [
   { value: 'all', label: 'All Status' },
@@ -26,12 +24,6 @@ const resolveEmployeeContext = (user) => ({
   employeeName: String(user?.name || user?.fullName || 'Employee'),
   department: String(user?.department || user?.departmentName || user?.profile?.department || 'General')
 })
-
-const createFeedbackNo = (allRows) => {
-  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-  const sameDay = allRows.filter((item) => String(item.feedbackNo || '').includes(`FDB-${datePart}-`))
-  return `FDB-${datePart}-${String(sameDay.length + 1).padStart(3, '0')}`
-}
 
 const createForm = (ctx, feedbackNo = '') => ({
   id: '',
@@ -62,7 +54,6 @@ function EmployeeFeedbackPage() {
 
   const [formOpen, setFormOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const [deleteOpen, setDeleteOpen] = useState(false)
   const [selected, setSelected] = useState(null)
   const [editingId, setEditingId] = useState('')
   const [form, setForm] = useState(createForm(employeeCtx, ''))
@@ -73,35 +64,15 @@ function EmployeeFeedbackPage() {
     setTimeout(() => setToast({ type: '', message: '' }), 2200)
   }
 
-  const readAll = () => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (!raw) return []
-      const parsed = JSON.parse(raw)
-      return Array.isArray(parsed) ? parsed : []
-    } catch (_err) {
-      return []
-    }
-  }
-
-  const writeAll = (nextRows) => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextRows))
-    } catch (_err) {
-      // ignore storage errors and keep UI responsive
-    }
-  }
-
-  const loadRows = () => {
+  const loadRows = async () => {
     setLoading(true)
     setError('')
     try {
-      const all = readAll()
-      const mine = all.filter((item) => String(item.employeeId) === employeeCtx.employeeId)
-      setRows(mine)
+      const res = await listFeedback('employee', { limit: 500 })
+      setRows(res?.items || res?.data || [])
     } catch (err) {
       setRows([])
-      setError(err?.message || 'Failed to load feedback records')
+      setError(err?.response?.data?.message || err?.message || 'Failed to load feedback records')
     } finally {
       setLoading(false)
     }
@@ -118,9 +89,8 @@ function EmployeeFeedbackPage() {
   }, [employeeCtx.employeeId])
 
   const openNew = () => {
-    const feedbackNo = createFeedbackNo(readAll())
     setEditingId('')
-    setForm(createForm(employeeCtx, feedbackNo))
+    setForm(createForm(employeeCtx, ''))
     setFormOpen(true)
   }
 
@@ -142,45 +112,28 @@ function EmployeeFeedbackPage() {
     return true
   }
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
     if (!validate()) return
     setSubmitting(true)
     setError('')
     try {
-      const all = readAll()
       if (editingId) {
-        const next = all.map((item) => (item.id === editingId
-          ? { ...item, feedbackCategory: form.feedbackCategory, feedbackType: form.feedbackType, feedbackDetails: form.feedbackDetails.trim() }
-          : item))
-        writeAll(next)
+        await updateFeedback('employee', editingId, {
+          feedbackCategory: form.feedbackCategory,
+          feedbackType: form.feedbackType,
+          feedbackDetails: form.feedbackDetails.trim()
+        })
         showToast('success', 'Feedback updated')
       } else {
-        const payload = { ...form, id: `fb-${Date.now()}`, feedbackDetails: form.feedbackDetails.trim() }
-        writeAll([payload, ...all])
+        await createFeedback('employee', { ...form, feedbackDetails: form.feedbackDetails.trim() })
         showToast('success', 'Feedback submitted')
       }
       setFormOpen(false)
-      loadRows()
+      await loadRows()
     } catch (err) {
-      setError(err?.message || 'Failed to save feedback')
+      setError(err?.response?.data?.message || err?.message || 'Failed to save feedback')
     } finally {
       setSubmitting(false)
-    }
-  }
-
-  const onWithdraw = (row) => {
-    if (row.status !== 'Pending') {
-      showToast('error', 'Only pending feedback can be withdrawn')
-      return
-    }
-    try {
-      const all = readAll()
-      const next = all.filter((item) => item.id !== row.id)
-      writeAll(next)
-      showToast('success', 'Feedback withdrawn')
-      loadRows()
-    } catch (err) {
-      setError(err?.message || 'Failed to withdraw feedback')
     }
   }
 
@@ -230,8 +183,8 @@ function EmployeeFeedbackPage() {
             rows={filteredRows}
             onView={(row) => { setSelected(row); setDetailsOpen(true) }}
             onEdit={openEdit}
-            onWithdraw={onWithdraw}
-            onDelete={(row) => { setSelected(row); setDeleteOpen(true) }}
+            canWithdraw={false}
+            canDelete={false}
           />
         )}
       </div>
@@ -239,27 +192,6 @@ function EmployeeFeedbackPage() {
       <FeedbackFormModal open={formOpen} onClose={() => setFormOpen(false)} form={form} setForm={setForm} submitting={submitting} editing={Boolean(editingId)} onSubmit={onSubmit} />
       <FeedbackDetailsModal open={detailsOpen} onClose={() => setDetailsOpen(false)} feedback={selected} loading={false} />
 
-      <Modal open={deleteOpen} title="Delete Feedback" onClose={() => setDeleteOpen(false)}>
-        <div className="modal-form">
-          <p>Delete feedback <strong>{selected?.feedbackNo || '-'}</strong>?</p>
-          <div className="actions-row">
-            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>Cancel</Button>
-            <Button variant="danger" onClick={() => {
-              if (!selected?.id) return
-              try {
-                const all = readAll()
-                const next = all.filter((item) => item.id !== selected.id)
-                writeAll(next)
-                setDeleteOpen(false)
-                showToast('success', 'Feedback deleted')
-                loadRows()
-              } catch (err) {
-                setError(err?.message || 'Failed to delete feedback')
-              }
-            }}>Delete</Button>
-          </div>
-        </div>
-      </Modal>
     </section>
   )
 }

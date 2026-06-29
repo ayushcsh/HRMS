@@ -5,6 +5,7 @@ import { Subscription } from '../../models/subscription.model.js'
 import { Invoice } from '../../models/invoice.model.js'
 import { Payment } from '../../models/payment.model.js'
 import { syncRevenueAnalyticsSafely } from '../revenue-analytics/revenueAnalytics.service.js'
+import { ensureCompanyFeatureSettings } from '../feature-management/featureManagement.service.js'
 
 const toPlainCompany = (company) => {
   if (!company) return null
@@ -213,6 +214,7 @@ export const createCompany = async (body, actor = {}) => {
   })
 
   const billing = await createBillingRecordsForCompany(company, actor)
+  await ensureCompanyFeatureSettings(company._id, actor)
   await syncRevenueAnalyticsSafely()
 
   const fresh = await Company.findById(company._id)
@@ -242,6 +244,7 @@ export const updateCompany = async (id, body, actor = {}) => {
   })
 
   await company.save()
+  await ensureCompanyFeatureSettings(company._id, actor)
   await addActivityLog(company._id, {
     action: 'COMPANY_UPDATED',
     description: `Company ${company.companyName} was updated.`,

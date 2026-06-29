@@ -5,12 +5,11 @@ import FilterDropdown from '../../../components/ui/FilterDropdown'
 import Modal from '../../../components/ui/Modal'
 import PageHeader from '../../../components/ui/PageHeader'
 import { useAuth } from '../../../hooks/useAuth'
+import { createFeedback, deleteFeedback, listFeedback, updateFeedback } from '../../../api/feedbackApi'
 import FeedbackDetailsModal from './FeedbackDetailsModal'
 import FeedbackFormModal from './FeedbackFormModal'
 import FeedbackStatsCards from './FeedbackStatsCards'
 import FeedbackTable from './FeedbackTable'
-
-const STORAGE_KEY = 'manager_feedback_v1'
 
 const statusOptions = [
   { value: 'all', label: 'All Status' },
@@ -27,12 +26,6 @@ const resolveManagerContext = (user) => ({
   department: String(user?.department || user?.departmentName || user?.profile?.department || 'General')
 })
 
-const createFeedbackNo = (allRows) => {
-  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-  const sameDay = allRows.filter((item) => String(item.feedbackNo || '').includes(`FDB-${datePart}-`))
-  return `FDB-${datePart}-${String(sameDay.length + 1).padStart(3, '0')}`
-}
-
 const createForm = (ctx, feedbackNo = '') => ({
   id: '',
   feedbackNo,
@@ -47,7 +40,7 @@ const createForm = (ctx, feedbackNo = '') => ({
   status: 'Pending'
 })
 
-function ManagerFeedbackPage({ portalLabel = 'Manager Portal', title = 'Feedback Module', description = 'Submit and track your feedback across categories.', primaryActionLabel = 'Submit Feedback', listTitle = 'My Feedback', enableDateFilters = false, scope = 'manager' }) {
+function ManagerFeedbackPage({ portalLabel = 'Manager Portal', title = 'Feedback Module', description = 'Submit and review feedback across categories.', primaryActionLabel = 'Submit Feedback', listTitle = 'Feedback Records', enableDateFilters = false, scope = 'manager' }) {
   const auth = useAuth()
   const user = auth?.user || null
   const managerCtx = useMemo(() => resolveManagerContext(user), [user])
@@ -73,46 +66,25 @@ function ManagerFeedbackPage({ portalLabel = 'Manager Portal', title = 'Feedback
   const [editingId, setEditingId] = useState('')
   const [form, setForm] = useState(createForm(managerCtx, ''))
   const [toast, setToast] = useState({ type: '', message: '' })
+  const isCompanyAdminScope = scope === 'admin'
 
   const showToast = (type, message) => {
     setToast({ type, message })
     setTimeout(() => setToast({ type: '', message: '' }), 2200)
   }
 
-  const readAll = () => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (!raw) return []
-      const parsed = JSON.parse(raw)
-      return Array.isArray(parsed) ? parsed : []
-    } catch (_err) {
-      return []
-    }
-  }
-
-  const writeAll = (nextRows) => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextRows))
-    } catch (_err) {
-      // ignore storage errors to keep UI functional
-    }
-  }
-
-  const loadRows = () => {
+  const loadRows = async () => {
     setLoading(true)
     setError('')
     try {
-      const all = readAll()
-      const mine = all
-        .filter((item) => (scope === 'admin' ? true : String(item?.managerId) === managerCtx.managerId))
-        .map((item) => ({
-          ...item,
-          employeeName: item?.employeeName || item?.managerName || managerCtx.managerName
-        }))
-      setRows(mine)
+      const res = await listFeedback(scope, { limit: 500 })
+      setRows((res?.items || res?.data || []).map((item) => ({
+        ...item,
+        employeeName: item?.employeeName || item?.submitterName || managerCtx.managerName
+      })))
     } catch (err) {
       setRows([])
-      setError(err?.message || 'Failed to load feedback records')
+      setError(err?.response?.data?.message || err?.message || 'Failed to load feedback records')
     } finally {
       setLoading(false)
     }
@@ -129,9 +101,8 @@ function ManagerFeedbackPage({ portalLabel = 'Manager Portal', title = 'Feedback
   }, [managerCtx.managerId])
 
   const openNew = () => {
-    const feedbackNo = createFeedbackNo(readAll())
     setEditingId('')
-    setForm(createForm(managerCtx, feedbackNo))
+    setForm(createForm(managerCtx, ''))
     setFormOpen(true)
   }
 
@@ -153,46 +124,49 @@ function ManagerFeedbackPage({ portalLabel = 'Manager Portal', title = 'Feedback
     return true
   }
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
     if (!validate()) return
     setSubmitting(true)
     setError('')
     try {
-      const all = readAll()
       if (editingId) {
-        const next = all.map((item) => (item.id === editingId
-          ? { ...item, feedbackCategory: form.feedbackCategory, feedbackType: form.feedbackType, feedbackDetails: form.feedbackDetails.trim() }
-          : item))
-        writeAll(next)
+        await updateFeedback(scope, editingId, {
+          feedbackCategory: form.feedbackCategory,
+          feedbackType: form.feedbackType,
+          feedbackDetails: form.feedbackDetails.trim()
+        })
         showToast('success', 'Feedback updated')
       } else {
-        const payload = { ...form, id: `fb-${Date.now()}`, feedbackDetails: form.feedbackDetails.trim() }
-        writeAll([payload, ...all])
+        await createFeedback(scope, { ...form, feedbackDetails: form.feedbackDetails.trim() })
         showToast('success', 'Feedback submitted')
       }
       setFormOpen(false)
-      loadRows()
+      await loadRows()
     } catch (err) {
-      setError(err?.message || 'Failed to save feedback')
+      setError(err?.response?.data?.message || err?.message || 'Failed to save feedback')
     } finally {
       setSubmitting(false)
     }
   }
 
-  const onWithdraw = (row) => {
+  const onWithdraw = async (row) => {
     if (row.status !== 'Pending') {
       showToast('error', 'Only pending feedback can be withdrawn')
       return
     }
     try {
-      const all = readAll()
-      const next = all.filter((item) => item.id !== row.id)
-      writeAll(next)
+      await deleteFeedback(scope, row.id)
       showToast('success', 'Feedback withdrawn')
-      loadRows()
+      await loadRows()
     } catch (err) {
-      setError(err?.message || 'Failed to withdraw feedback')
+      setError(err?.response?.data?.message || err?.message || 'Failed to withdraw feedback')
     }
+  }
+
+  const canEditFeedbackRow = (row) => {
+    if (isCompanyAdminScope) return true
+    const ownerKeys = [row.submitterId, row.employeeId].map((value) => String(value || '').trim())
+    return ownerKeys.includes(managerCtx.managerId)
   }
 
   const filteredRows = useMemo(() => {
@@ -213,7 +187,7 @@ function ManagerFeedbackPage({ portalLabel = 'Manager Portal', title = 'Feedback
         }
       }
       if (!q) return true
-      const bag = [item.feedbackNo, item.feedbackCategory, item.feedbackType, item.status, item.feedbackDetails].join(' ').toLowerCase()
+      const bag = [item.feedbackNo, item.employeeName, item.submitterName, item.submitterRole, item.department, item.feedbackCategory, item.feedbackType, item.status, item.feedbackDetails].join(' ').toLowerCase()
       return bag.includes(q)
     })
   }, [rows, search, statusFilter, enableDateFilters, dateFilterMode, exactDate, monthFilter, yearFilter, fromDate, toDate])
@@ -316,8 +290,11 @@ function ManagerFeedbackPage({ portalLabel = 'Manager Portal', title = 'Feedback
             rows={filteredRows}
             onView={(row) => { setSelected(row); setDetailsOpen(true) }}
             onEdit={openEdit}
-            onWithdraw={onWithdraw}
+            onWithdraw={isCompanyAdminScope ? onWithdraw : undefined}
             onDelete={(row) => { setSelected(row); setDeleteOpen(true) }}
+            canEditRow={canEditFeedbackRow}
+            canWithdraw={false}
+            canDelete={isCompanyAdminScope}
           />
         )}
       </div>
@@ -325,27 +302,27 @@ function ManagerFeedbackPage({ portalLabel = 'Manager Portal', title = 'Feedback
       <FeedbackFormModal open={formOpen} onClose={() => setFormOpen(false)} form={form} setForm={setForm} submitting={submitting} editing={Boolean(editingId)} onSubmit={onSubmit} />
       <FeedbackDetailsModal open={detailsOpen} onClose={() => setDetailsOpen(false)} feedback={selected} loading={false} />
 
-      <Modal open={deleteOpen} title="Delete Feedback" onClose={() => setDeleteOpen(false)}>
-        <div className="modal-form">
-          <p>Delete feedback <strong>{selected?.feedbackNo || '-'}</strong>?</p>
-          <div className="actions-row">
-            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>Cancel</Button>
-            <Button variant="danger" onClick={() => {
-              if (!selected?.id) return
-              try {
-                const all = readAll()
-                const next = all.filter((item) => item.id !== selected.id)
-                writeAll(next)
-                setDeleteOpen(false)
-                showToast('success', 'Feedback deleted')
-                loadRows()
-              } catch (err) {
-                setError(err?.message || 'Failed to delete feedback')
-              }
-            }}>Delete</Button>
+      {isCompanyAdminScope ? (
+        <Modal open={deleteOpen} title="Delete Feedback" onClose={() => setDeleteOpen(false)}>
+          <div className="modal-form">
+            <p>Delete feedback <strong>{selected?.feedbackNo || '-'}</strong>?</p>
+            <div className="actions-row">
+              <Button variant="ghost" onClick={() => setDeleteOpen(false)}>Cancel</Button>
+              <Button variant="danger" onClick={async () => {
+                if (!selected?.id) return
+                try {
+                  await deleteFeedback(scope, selected.id)
+                  setDeleteOpen(false)
+                  showToast('success', 'Feedback deleted')
+                  await loadRows()
+                } catch (err) {
+                  setError(err?.response?.data?.message || err?.message || 'Failed to delete feedback')
+                }
+              }}>Delete</Button>
+            </div>
           </div>
-        </div>
-      </Modal>
+        </Modal>
+      ) : null}
     </section>
   )
 }

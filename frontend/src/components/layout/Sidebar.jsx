@@ -13,7 +13,7 @@ const singlePageModules = new Set([
   'Audit & Security',
   'Integrations',
   'AI Center',
-  'Backup & Restore',
+  'Backup',
   'Reports',
   'System Settings'
 ])

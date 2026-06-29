@@ -19,5 +19,17 @@ export const getPayrollReport = (params) => api.get('/admin/reports/payroll', { 
 export const getDepartmentsReport = (params) => api.get('/admin/reports/departments', { params }).then((r) => withLegacyRecords(r.data))
 export const getSummaryReport = (params) => api.get('/admin/reports/summary', { params }).then((r) => withLegacyData(r.data))
 
-export const getDepartments = (params) => api.get('/admin/departments', { params }).then((r) => ({ ...r.data, data: r.data?.data || r.data?.items || [] }))
+export const getDepartments = async (params) => {
+  try {
+    const response = await api.get('/admin/departments', { params })
+    const data = response.data?.data || response.data?.items || []
+    if (data.length > 0) return { ...response.data, data }
+  } catch (_error) {
+    // Fall back to report-safe department data below.
+  }
+
+  const reportResponse = await getDepartmentsReport(params)
+  const data = reportResponse?.data?.records || []
+  return { ...reportResponse, data, items: data }
+}
 export const getEmployees = (params) => api.get('/admin/employees', { params }).then((r) => ({ ...r.data, data: r.data?.data || r.data?.items || [] }))

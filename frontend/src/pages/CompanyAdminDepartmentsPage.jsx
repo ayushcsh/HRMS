@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Building2, RefreshCw, Users } from 'lucide-react'
+import { useLocation } from 'react-router-dom'
+import { Building2, GitBranch, RefreshCw, Users } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
 import SearchBar from '../components/ui/SearchBar'
 import FilterDropdown from '../components/ui/FilterDropdown'
@@ -22,12 +23,18 @@ import {
 
 const initialForm = {
   name: '',
+  code: '',
   description: '',
-  departmentHead: '',
+  managerId: '',
+  parentDepartmentId: '',
+  sortOrder: 0,
   status: 'active'
 }
 
-function CompanyAdminDepartmentsPage() {
+function CompanyAdminDepartmentsPage({ title = 'Departments', breadcrumb }) {
+  const { pathname } = useLocation()
+  const isHrRoute = pathname.startsWith('/hr/')
+  const pageBreadcrumb = breadcrumb || (isHrRoute ? ['HR Portal', 'Department'] : ['Company Admin', 'Departments'])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [rows, setRows] = useState([])
@@ -55,6 +62,11 @@ function CompanyAdminDepartmentsPage() {
   const managerMap = useMemo(
     () => Object.fromEntries(managers.map((manager) => [String(manager.id || manager._id), manager.name || 'Manager'])),
     [managers]
+  )
+
+  const departmentMap = useMemo(
+    () => Object.fromEntries(rows.map((department) => [String(department.id || department._id), department.name || 'Department'])),
+    [rows]
   )
 
   useEffect(() => {
@@ -130,8 +142,11 @@ function CompanyAdminDepartmentsPage() {
     setSelected(row)
     setForm({
       name: row.name || '',
+      code: row.code || '',
       description: row.description || '',
-      departmentHead: row.departmentHead || '',
+      managerId: row.managerId || row.departmentHead || '',
+      parentDepartmentId: row.parentDepartmentId || '',
+      sortOrder: Number(row.sortOrder || 0),
       status: row.status || 'active'
     })
     setFormErrors({})
@@ -179,8 +194,12 @@ function CompanyAdminDepartmentsPage() {
       if (selected) {
         const res = await updateDepartment(selected.id, {
           name: form.name.trim(),
+          code: form.code.trim(),
           description: form.description.trim(),
-          departmentHead: form.departmentHead || null,
+          managerId: form.managerId || '',
+          managerName: managerMap[String(form.managerId || '')] || '',
+          parentDepartmentId: form.parentDepartmentId || '',
+          sortOrder: Number(form.sortOrder || 0),
           status: form.status
         })
         const updated = res?.data
@@ -190,8 +209,12 @@ function CompanyAdminDepartmentsPage() {
       } else {
         const res = await createDepartment({
           name: form.name.trim(),
+          code: form.code.trim(),
           description: form.description.trim(),
-          departmentHead: form.departmentHead || null,
+          managerId: form.managerId || '',
+          managerName: managerMap[String(form.managerId || '')] || '',
+          parentDepartmentId: form.parentDepartmentId || '',
+          sortOrder: Number(form.sortOrder || 0),
           status: form.status
         })
         const created = res?.data
@@ -264,18 +287,41 @@ function CompanyAdminDepartmentsPage() {
   const displayRows = useMemo(
     () => rows.map((row) => ({
       ...row,
-      headName: managerMap[String(row.departmentHead || '')] || '-',
+      headName: row.managerName || row.departmentHeadName || managerMap[String(row.managerId || row.departmentHead || '')] || '-',
+      parentName: departmentMap[String(row.parentDepartmentId || '')] || 'Root',
       createdDate: row.createdAt ? String(row.createdAt).slice(0, 10) : '-'
     })),
-    [rows, managerMap]
+    [rows, managerMap, departmentMap]
   )
+
+  const hierarchyRows = useMemo(() => {
+    const childrenByParent = new Map()
+    displayRows.forEach((row) => {
+      const parentId = String(row.parentDepartmentId || 'root')
+      childrenByParent.set(parentId, [...(childrenByParent.get(parentId) || []), row])
+    })
+
+    const flatten = (parentId = 'root', level = 0, trail = new Set()) => {
+      const children = childrenByParent.get(parentId) || []
+      return children.flatMap((department) => {
+        const id = String(department.id || department._id)
+        if (trail.has(id)) return [{ ...department, level }]
+        return [
+          { ...department, level },
+          ...flatten(id, level + 1, new Set([...trail, id]))
+        ]
+      })
+    }
+
+    return flatten()
+  }, [displayRows])
 
   return (
     <section className="section-layout company-admin-departments-page">
       <PageHeader
-        title="Departments"
-        description="Create and manage departments, assign heads, and monitor department team size."
-        breadcrumb={['Company Admin', 'Departments']}
+        title={title}
+        description="Create departments, assign heads, map employees, and maintain reporting hierarchy."
+        breadcrumb={pageBreadcrumb}
         primaryActionLabel="Add Department"
         onPrimaryAction={openAdd}
       />
@@ -310,6 +356,27 @@ function CompanyAdminDepartmentsPage() {
 
       <div className="panel">
         <div className="panel-head">
+          <h3>Department Hierarchy</h3>
+        </div>
+        {loading ? <LoadingSkeleton rows={4} /> : hierarchyRows.length === 0 ? (
+          <EmptyState title="No hierarchy yet" description="Create departments and choose parent departments to build the hierarchy." />
+        ) : (
+          <div className="department-tree-list">
+            {hierarchyRows.map((row) => (
+              <div key={`tree-${row.id}`} className="department-tree-row" style={{ '--tree-level': row.level }}>
+                <GitBranch size={16} />
+                <div>
+                  <strong>{row.name}</strong>
+                  <span>{row.code || 'NO-CODE'} · Head: {row.headName} · {row.employeeCount || 0} employees</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
           <h3>Department Records</h3>
         </div>
 
@@ -324,6 +391,8 @@ function CompanyAdminDepartmentsPage() {
               <thead>
                 <tr>
                   <th>Name</th>
+                  <th>Code</th>
+                  <th>Parent</th>
                   <th>Description</th>
                   <th>Department Head</th>
                   <th>Status</th>
@@ -336,6 +405,8 @@ function CompanyAdminDepartmentsPage() {
                 {displayRows.map((row) => (
                   <tr key={row.id}>
                     <td>{row.name}</td>
+                    <td>{row.code || '-'}</td>
+                    <td>{row.parentName}</td>
                     <td>{row.description || '-'}</td>
                     <td>{row.headName}</td>
                     <td><span className={`badge badge-${row.status}`}>{row.status}</span></td>
@@ -366,8 +437,30 @@ function CompanyAdminDepartmentsPage() {
             </div>
             <div className="form-grid company-form-grid">
               <FormInput label="Name" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} placeholder="Enter department name" />
+              <FormInput label="Code" value={form.code} onChange={(event) => setForm((prev) => ({ ...prev, code: event.target.value }))} placeholder="Auto from name if blank" />
               <FormInput label="Description" value={form.description} onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))} placeholder="Enter description" />
               {formErrors.name ? <p className="error">{formErrors.name}</p> : null}
+            </div>
+          </div>
+
+          <div className="company-form-section">
+            <div className="company-form-section-head">
+              <h4>Hierarchy</h4>
+              <p>Place this department under a parent department when needed.</p>
+            </div>
+            <div className="form-grid company-form-grid">
+              <FilterDropdown
+                label="Parent Department"
+                value={form.parentDepartmentId}
+                onChange={(value) => setForm((prev) => ({ ...prev, parentDepartmentId: value }))}
+                options={[
+                  { value: '', label: 'Root Department' },
+                  ...rows
+                    .filter((department) => String(department.id || department._id) !== String(selected?.id || ''))
+                    .map((department) => ({ value: String(department.id || department._id), label: department.name || 'Department' }))
+                ]}
+              />
+              <FormInput label="Sort Order" type="number" value={form.sortOrder} onChange={(event) => setForm((prev) => ({ ...prev, sortOrder: event.target.value }))} placeholder="0" />
             </div>
           </div>
 
@@ -379,8 +472,8 @@ function CompanyAdminDepartmentsPage() {
             <div className="form-grid company-form-grid">
               <FilterDropdown
                 label="Department Head"
-                value={form.departmentHead}
-                onChange={(value) => setForm((prev) => ({ ...prev, departmentHead: value }))}
+                value={form.managerId}
+                onChange={(value) => setForm((prev) => ({ ...prev, managerId: value }))}
                 options={[{ value: '', label: 'Unassigned' }, ...managers.map((manager) => ({ value: String(manager.id || manager._id), label: manager.name || 'Manager' }))]}
               />
 

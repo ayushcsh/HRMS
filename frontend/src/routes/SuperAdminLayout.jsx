@@ -113,14 +113,10 @@ const workspaceGroupsByModule = {
       items: ['AI Fraud Detection']
     }
   ],
-  'Backup & Restore': [
+  Backup: [
     {
       title: 'Backup',
-      items: ['Database Backup', 'File Backup', 'Automatic Backup', 'Manual Backup', 'Backup Scheduling', 'Cloud Backup', 'Backup Encryption', 'Backup Logs']
-    },
-    {
-      title: 'Restore',
-      items: ['Restore Database', 'Restore Files', 'Disaster Recovery']
+      items: ['Zip Backup']
     }
   ],
   Reports: [
@@ -252,7 +248,7 @@ function SuperAdminLayout() {
     'Revenue & Analytics',
     'Feature Management',
     'Reports',
-    'Backup & Restore',
+    'Backup',
     'AI Center',
     'Integrations',
     'Audit & Security',

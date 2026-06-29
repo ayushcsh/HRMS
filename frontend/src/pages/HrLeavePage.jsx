@@ -11,6 +11,9 @@ function HrLeavePage() {
       myViewDescription="Apply and track your leave requests with balance and policy visibility."
       teamViewDescription="Review and action leave requests submitted by employees."
       entityLabel="Employee"
+      allowEmployeeLeaveAssignment
+      assignmentActionLabel="Assign Employee Leave"
+      defaultEmployeeTab="Leave History"
     />
   )
 }

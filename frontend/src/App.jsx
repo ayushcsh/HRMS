@@ -39,12 +39,11 @@ const CompanyAdminDepartmentsPage = safeLazy(() => import('./pages/CompanyAdminD
 const CompanyAdminAttendancePage = safeLazy(() => import('./pages/CompanyAdminAttendancePage'))
 const CompanyAdminLeavesPage = safeLazy(() => import('./pages/CompanyAdminLeavesPage'))
 const CompanyAdminPerformancePage = safeLazy(() => import('./pages/CompanyAdminPerformancePage'))
-const CompanyAdminFeedbackPage = safeLazy(() => import('./pages/CompanyAdminFeedbackPage'))
-const CompanyAdminComplaintBoxPage = safeLazy(() => import('./pages/CompanyAdminComplaintBoxPage'))
-const CompanyAdminGrievancePage = safeLazy(() => import('./pages/CompanyAdminGrievancePage'))
+const CompanyAdminVoiceCenterPage = safeLazy(() => import('./pages/CompanyAdminVoiceCenterPage'))
 const CompanyAdminPolicyPage = safeLazy(() => import('./pages/CompanyAdminPolicyPage'))
 const CompanyAdminPayrollPage = safeLazy(() => import('./pages/CompanyAdminPayrollPage'))
 const CompanyAdminReportsPage = safeLazy(() => import('./pages/CompanyAdminReportsPage'))
+const HrReportsPage = safeLazy(() => import('./pages/HrReportsPage'))
 const CompanyAdminSettingsPage = safeLazy(() => import('./pages/CompanyAdminSettingsPage'))
 const EmployeeAttendancePage = safeLazy(() => import('./pages/employee/EmployeeAttendancePage'))
 const EmployeeDashboardPage = safeLazy(() => import('./pages/employee/EmployeeDashboardPage'))
@@ -62,17 +61,13 @@ const EmployeeProfilePage = safeLazy(() => import('./pages/employee/EmployeeProf
 const HrDashboardPage = safeLazy(() => import('./pages/HrDashboardPage'))
 const HrPerformancePage = safeLazy(() => import('./pages/HrPerformancePage'))
 const HrRecruitmentPage = safeLazy(() => import('./pages/HrRecruitmentPage'))
-const HrGrievancePage = safeLazy(() => import('./pages/HrGrievancePage'))
-const HrComplaintBoxPage = safeLazy(() => import('./pages/HrComplaintBoxPage'))
-const HrFeedbackPage = safeLazy(() => import('./pages/HrFeedbackPage'))
+const HrVoiceCenterPage = safeLazy(() => import('./pages/HrVoiceCenterPage'))
 const HrPolicyPage = safeLazy(() => import('./pages/HrPolicyPage'))
 const HrNotificationsPage = safeLazy(() => import('./pages/HrNotificationsPage'))
 const HrAttendancePage = safeLazy(() => import('./pages/HrAttendancePage'))
 const HrLeavePage = safeLazy(() => import('./pages/HrLeavePage'))
 const ManagerDashboardPage = safeLazy(() => import('./pages/manager/ManagerDashboardPage'))
-const ManagerFeedbackPage = safeLazy(() => import('./pages/manager/feedback/ManagerFeedbackPage'))
-const ManagerGrievancePage = safeLazy(() => import('./pages/manager/grievance/ManagerGrievancePage'))
-const ManagerComplaintBoxPage = safeLazy(() => import('./pages/manager/complaint-box/ManagerComplaintBoxPage'))
+const ManagerVoiceCenterPage = safeLazy(() => import('./pages/manager/ManagerVoiceCenterPage'))
 const ManagerPolicyPage = safeLazy(() => import('./pages/manager/ManagerPolicyPage'))
 const ManagerLeaveManagementPage = safeLazy(() => import('./pages/manager/ManagerLeaveManagementPage'))
 const ManagerAttendancePage = safeLazy(() => import('./pages/manager/ManagerAttendancePage'))
@@ -168,9 +163,11 @@ function App() {
             <Route path="/admin/attendance" element={<CompanyAdminAttendancePage />} />
             <Route path="/admin/leaves" element={<CompanyAdminLeavesPage />} />
             <Route path="/admin/performance" element={<CompanyAdminPerformancePage />} />
-            <Route path="/admin/feedback" element={<CompanyAdminFeedbackPage />} />
-            <Route path="/admin/complaint-box" element={<CompanyAdminComplaintBoxPage />} />
-            <Route path="/admin/grievance" element={<CompanyAdminGrievancePage />} />
+            <Route path="/admin/voice" element={<CompanyAdminVoiceCenterPage />} />
+            <Route path="/admin/voice/:voiceTab" element={<CompanyAdminVoiceCenterPage />} />
+            <Route path="/admin/feedback" element={<CompanyAdminVoiceCenterPage />} />
+            <Route path="/admin/complaint-box" element={<CompanyAdminVoiceCenterPage />} />
+            <Route path="/admin/grievance" element={<CompanyAdminVoiceCenterPage />} />
             <Route path="/admin/policy" element={<CompanyAdminPolicyPage />} />
             <Route path="/admin/payroll" element={<CompanyAdminPayrollPage />} />
             <Route path="/admin/reports" element={<CompanyAdminReportsPage />} />
@@ -183,19 +180,33 @@ function App() {
             <Route path="/hr" element={<Navigate to="/hr/dashboard" replace />} />
             <Route path="/hr/my-dashboard" element={<HrDashboardPage />} />
             <Route path="/hr/dashboard" element={<HrDashboardPage />} />
-            <Route path="/hr/employee" element={<CompanyAdminEmployeesPage />} />
+            <Route path="/hr/employee" element={<Navigate to="/hr/employees" replace />} />
+            <Route
+              path="/hr/employees"
+              element={<CompanyAdminEmployeesPage title="Employee Management" breadcrumb={['HR Portal', 'Employee Management']} />}
+            />
+            <Route
+              path="/hr/managers"
+              element={<CompanyAdminManagersPage title="Manager Management" breadcrumb={['HR Portal', 'Manager Management']} />}
+            />
             <Route path="/hr/attendance" element={<HrAttendancePage />} />
             <Route path="/hr/leave" element={<HrLeavePage />} />
             <Route path="/hr/payroll" element={<CompanyAdminPayrollPage />} />
-            <Route path="/hr/grievance" element={<HrGrievancePage />} />
-            <Route path="/hr/complaint-box" element={<HrComplaintBoxPage />} />
-            <Route path="/hr/feedback" element={<HrFeedbackPage />} />
+            <Route path="/hr/voice" element={<HrVoiceCenterPage />} />
+            <Route path="/hr/voice/:voiceTab" element={<HrVoiceCenterPage />} />
+            <Route path="/hr/grievance" element={<HrVoiceCenterPage />} />
+            <Route path="/hr/complaint-box" element={<HrVoiceCenterPage />} />
+            <Route path="/hr/feedback" element={<HrVoiceCenterPage />} />
             <Route path="/hr/policy" element={<HrPolicyPage />} />
             <Route path="/hr/notifications" element={<HrNotificationsPage />} />
             <Route path="/hr/performance" element={<HrPerformancePage />} />
             <Route path="/hr/recruitment" element={<HrRecruitmentPage />} />
-            <Route path="/hr/department" element={<CompanyAdminDepartmentsPage />} />
-            <Route path="/hr/report" element={<CompanyAdminReportsPage />} />
+            <Route
+              path="/hr/department"
+              element={<CompanyAdminDepartmentsPage title="Department Management" breadcrumb={['HR Portal', 'Department']} />}
+            />
+            <Route path="/hr/report" element={<Navigate to="/hr/reports" replace />} />
+            <Route path="/hr/reports" element={<HrReportsPage />} />
             <Route
               path="/hr/profile"
               element={
@@ -216,9 +227,11 @@ function App() {
             <Route path="/manager" element={<Navigate to="/manager/my-dashboard" replace />} />
             <Route path="/manager/my-dashboard" element={<ManagerDashboardPage />} />
             <Route path="/manager/dashboard" element={<ManagerDashboardPage />} />
-            <Route path="/manager/feedback" element={<ManagerFeedbackPage />} />
-            <Route path="/manager/grievance" element={<ManagerGrievancePage />} />
-            <Route path="/manager/complaint-box" element={<ManagerComplaintBoxPage />} />
+            <Route path="/manager/voice" element={<ManagerVoiceCenterPage />} />
+            <Route path="/manager/voice/:voiceTab" element={<ManagerVoiceCenterPage />} />
+            <Route path="/manager/feedback" element={<ManagerVoiceCenterPage />} />
+            <Route path="/manager/grievance" element={<ManagerVoiceCenterPage />} />
+            <Route path="/manager/complaint-box" element={<ManagerVoiceCenterPage />} />
             <Route path="/manager/policy" element={<ManagerPolicyPage />} />
             <Route path="/manager/leave-management" element={<ManagerLeaveManagementPage />} />
             <Route path="/manager/leaves" element={<ManagerLeaveManagementPage />} />

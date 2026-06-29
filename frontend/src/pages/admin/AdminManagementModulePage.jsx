@@ -80,6 +80,12 @@ function AdminManagementModulePage({ page }) {
     name: '',
     email: '',
     phone: '',
+    address: '',
+    aadhaarNumber: '',
+    panNumber: '',
+    employeeCode: '',
+    designation: '',
+    department: '',
     password: '',
     confirmPassword: '',
     companyId: '',
@@ -177,7 +183,7 @@ function AdminManagementModulePage({ page }) {
   )
 
   const validateAddEdit = (isEdit) => {
-    if (!addEditForm.name || !addEditForm.email || !addEditForm.phone || !addEditForm.companyId) {
+    if (!addEditForm.name || !addEditForm.email || !addEditForm.companyId) {
       setError('Please fill all required fields')
       return false
     }
@@ -199,6 +205,18 @@ function AdminManagementModulePage({ page }) {
       }
     }
 
+    const aadhaarDigits = String(addEditForm.aadhaarNumber || '').replace(/\D/g, '')
+    if (aadhaarDigits && aadhaarDigits.length !== 12) {
+      setError('Aadhaar number must be 12 digits')
+      return false
+    }
+
+    const panPattern = /^[A-Z]{5}[0-9]{4}[A-Z]$/
+    if (addEditForm.panNumber && !panPattern.test(String(addEditForm.panNumber || '').toUpperCase())) {
+      setError('PAN number format is invalid')
+      return false
+    }
+
     return true
   }
 
@@ -208,6 +226,12 @@ function AdminManagementModulePage({ page }) {
       name: '',
       email: '',
       phone: '',
+      address: '',
+      aadhaarNumber: '',
+      panNumber: '',
+      employeeCode: '',
+      designation: '',
+      department: '',
       password: '',
       confirmPassword: '',
       companyId: '',
@@ -225,6 +249,12 @@ function AdminManagementModulePage({ page }) {
         name: item.name,
         email: item.email,
         phone: item.phone,
+        address: item.address || '',
+        aadhaarNumber: item.aadhaarNumber || '',
+        panNumber: item.panNumber || '',
+        employeeCode: item.employeeCode || '',
+        designation: item.designation || '',
+        department: item.department || '',
         password: '',
         confirmPassword: '',
         companyId: item.companyId || '',
@@ -245,6 +275,12 @@ function AdminManagementModulePage({ page }) {
         await updateAdmin(selectedAdminId, {
           name: addEditForm.name,
           phone: addEditForm.phone,
+          address: addEditForm.address,
+          aadhaarNumber: addEditForm.aadhaarNumber,
+          panNumber: addEditForm.panNumber,
+          employeeCode: addEditForm.employeeCode,
+          designation: addEditForm.designation,
+          department: addEditForm.department,
           companyId: addEditForm.companyId,
           status: addEditForm.status
         })
@@ -254,6 +290,12 @@ function AdminManagementModulePage({ page }) {
           name: addEditForm.name,
           email: addEditForm.email,
           phone: addEditForm.phone,
+          address: addEditForm.address,
+          aadhaarNumber: addEditForm.aadhaarNumber,
+          panNumber: addEditForm.panNumber,
+          employeeCode: addEditForm.employeeCode,
+          designation: addEditForm.designation,
+          department: addEditForm.department,
           password: addEditForm.password,
           companyId: addEditForm.companyId,
           status: addEditForm.status
@@ -265,6 +307,29 @@ function AdminManagementModulePage({ page }) {
       loadBaseData()
     } catch (error) {
       setError(error?.response?.data?.message || 'Failed to save admin')
+    }
+  }
+
+  const selectedResetAdmin = useMemo(
+    () => admins.find((admin) => admin.id === resetPasswordForm.adminId) || null,
+    [admins, resetPasswordForm.adminId]
+  )
+
+  const handleResetPassword = async () => {
+    if (!resetPasswordForm.adminId) return setError('Select admin')
+    if (!resetPasswordForm.password) return setError('Password required')
+    if (resetPasswordForm.password.length < 6) return setError('Password must be at least 6 characters')
+    if (resetPasswordForm.password !== resetPasswordForm.confirmPassword) return setError('Passwords do not match')
+
+    try {
+      await resetAdminPassword(resetPasswordForm.adminId, resetPasswordForm.password)
+      setSuccess(`Password reset successfully for ${selectedResetAdmin?.name || 'admin'}`)
+      setResetPasswordForm({ adminId: '', password: '', confirmPassword: '' })
+      await loadBaseData()
+      const logsRes = await fetchActivityLogs()
+      setActivityLogs(logsRes.items || [])
+    } catch (error) {
+      setError(error?.response?.data?.message || 'Failed to reset password')
     }
   }
 
@@ -411,21 +476,10 @@ function AdminManagementModulePage({ page }) {
         <FormInput label="Confirm Password" type="password" value={resetPasswordForm.confirmPassword} onChange={(e) => setResetPasswordForm((p) => ({ ...p, confirmPassword: e.target.value }))} />
       </div>
       <p style={{ marginTop: 8, marginBottom: 8 }}>
-        <strong>Selected Admin:</strong> {admins.find((a) => a.id === resetPasswordForm.adminId)?.name || 'None'}
+        <strong>Selected Admin:</strong> {selectedResetAdmin ? `${selectedResetAdmin.name} (${selectedResetAdmin.email})` : 'None'}
+        {selectedResetAdmin?.companyName ? <span> | <strong>Company:</strong> {selectedResetAdmin.companyName}</span> : null}
       </p>
-      <Button disabled={!resetPasswordForm.adminId || !resetPasswordForm.password || !resetPasswordForm.confirmPassword || resetPasswordForm.password.length < 6 || resetPasswordForm.password !== resetPasswordForm.confirmPassword} onClick={async () => {
-        if (!resetPasswordForm.adminId) return setError('Select admin')
-        if (!resetPasswordForm.password) return setError('Password required')
-        if (resetPasswordForm.password.length < 6) return setError('Password must be at least 6 characters')
-        if (resetPasswordForm.password !== resetPasswordForm.confirmPassword) return setError('Passwords do not match')
-        try {
-          await resetAdminPassword(resetPasswordForm.adminId, resetPasswordForm.password)
-          setSuccess('Password reset successfully')
-          setResetPasswordForm({ adminId: '', password: '', confirmPassword: '' })
-        } catch (error) {
-          setError(error?.response?.data?.message || 'Failed to reset password')
-        }
-      }}>Update Password</Button>
+      <Button disabled={!resetPasswordForm.adminId || !resetPasswordForm.password || !resetPasswordForm.confirmPassword || resetPasswordForm.password.length < 6 || resetPasswordForm.password !== resetPasswordForm.confirmPassword} onClick={handleResetPassword}>Update Password</Button>
     </div>
   )
 
@@ -697,9 +751,14 @@ function AdminManagementModulePage({ page }) {
           <FormInput label="Name" value={addEditForm.name} onChange={(e) => setAddEditForm((prev) => ({ ...prev, name: e.target.value }))} />
           <FormInput label="Email" value={addEditForm.email} onChange={(e) => setAddEditForm((prev) => ({ ...prev, email: e.target.value }))} disabled={Boolean(selectedAdminId)} />
           <FormInput label="Phone" value={addEditForm.phone} onChange={(e) => setAddEditForm((prev) => ({ ...prev, phone: e.target.value }))} />
-          {!selectedAdminId ? <FormInput label="Password" type="password" value={addEditForm.password} onChange={(e) => setAddEditForm((prev) => ({ ...prev, password: e.target.value }))} /> : null}
-          {!selectedAdminId ? <FormInput label="Confirm Password" type="password" value={addEditForm.confirmPassword} onChange={(e) => setAddEditForm((prev) => ({ ...prev, confirmPassword: e.target.value }))} /> : null}
-          <FormInput label="Role" value="admin" disabled />
+          <FormInput label="Address" value={addEditForm.address} onChange={(e) => setAddEditForm((prev) => ({ ...prev, address: e.target.value }))} />
+          <FormInput label="Aadhaar Number" value={addEditForm.aadhaarNumber} onChange={(e) => setAddEditForm((prev) => ({ ...prev, aadhaarNumber: e.target.value }))} />
+          <FormInput label="PAN Number" value={addEditForm.panNumber} onChange={(e) => setAddEditForm((prev) => ({ ...prev, panNumber: e.target.value.toUpperCase() }))} />
+          <FormInput label="Employee Code" value={addEditForm.employeeCode} onChange={(e) => setAddEditForm((prev) => ({ ...prev, employeeCode: e.target.value }))} />
+          <FormInput label="Designation" value={addEditForm.designation} onChange={(e) => setAddEditForm((prev) => ({ ...prev, designation: e.target.value }))} />
+          {!selectedAdminId ? <FormInput label="Company Admin Login Password" type="password" value={addEditForm.password} onChange={(e) => setAddEditForm((prev) => ({ ...prev, password: e.target.value }))} /> : null}
+          {!selectedAdminId ? <FormInput label="Confirm Login Password" type="password" value={addEditForm.confirmPassword} onChange={(e) => setAddEditForm((prev) => ({ ...prev, confirmPassword: e.target.value }))} /> : null}
+          <FormInput label="Login Role" value="admin" disabled />
           <FilterDropdown label="Status" value={addEditForm.status} onChange={(value) => setAddEditForm((prev) => ({ ...prev, status: value }))} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'suspended', label: 'Suspended' }, { value: 'locked', label: 'Locked' }]} />
           <FilterDropdown
             label="Company"

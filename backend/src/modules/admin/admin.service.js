@@ -283,7 +283,7 @@ export const getAdminById = async (id) => {
 
 export const createAdmin = async (body, actor = {}) => {
   const payload = buildAdminPayload(body)
-  if (!payload.name || !payload.email || !payload.phone || !payload.address || !payload.aadhaarNumber || !payload.panNumber || !payload.companyId) {
+  if (!payload.name || !payload.email || !payload.companyId) {
     throw Object.assign(new Error('Missing required admin fields'), { statusCode: 400 })
   }
 
@@ -292,12 +292,12 @@ export const createAdmin = async (body, actor = {}) => {
   }
 
   const aadhaarDigits = payload.aadhaarNumber.replace(/\D/g, '')
-  if (aadhaarDigits.length !== 12) {
+  if (aadhaarDigits && aadhaarDigits.length !== 12) {
     throw Object.assign(new Error('Aadhaar number must be 12 digits'), { statusCode: 400 })
   }
 
   const panPattern = /^[A-Z]{5}[0-9]{4}[A-Z]$/
-  if (!panPattern.test(payload.panNumber)) {
+  if (payload.panNumber && !panPattern.test(payload.panNumber)) {
     throw Object.assign(new Error('PAN number format is invalid'), { statusCode: 400 })
   }
 
@@ -318,7 +318,23 @@ export const createAdmin = async (body, actor = {}) => {
     role: 'admin',
     passwordHash: await bcrypt.hash(String(body.password), 10),
     tokenVersion: 1,
-    status: payload.status || 'active'
+    status: payload.status || 'active',
+    phone: payload.phone,
+    secondaryPhone: payload.secondaryPhone,
+    address: payload.address,
+    aadhaarNumber: payload.aadhaarNumber,
+    panNumber: payload.panNumber,
+    employeeCode: payload.employeeCode,
+    designation: payload.designation,
+    department: payload.department,
+    gender: payload.gender,
+    dateOfBirth: payload.dateOfBirth,
+    joiningDate: payload.joiningDate,
+    emergencyContactName: payload.emergencyContactName,
+    emergencyContactPhone: payload.emergencyContactPhone,
+    notes: payload.notes,
+    companyId: payload.companyId,
+    companyIds
   })
 
   const admin = await Admin.create({
@@ -326,6 +342,7 @@ export const createAdmin = async (body, actor = {}) => {
     userId: user._id,
     companyId: payload.companyId,
     companyIds,
+    role: 'COMPANY_ADMIN',
     status: payload.status || 'active'
   })
 
@@ -380,7 +397,23 @@ export const updateAdmin = async (id, body, actor = {}) => {
       $set: {
         name: admin.name,
         email: admin.email,
-        status: admin.status
+        status: admin.status,
+        phone: admin.phone || '',
+        secondaryPhone: admin.secondaryPhone || '',
+        address: admin.address || '',
+        aadhaarNumber: admin.aadhaarNumber || '',
+        panNumber: admin.panNumber || '',
+        employeeCode: admin.employeeCode || '',
+        designation: admin.designation || '',
+        department: admin.department || '',
+        gender: admin.gender || '',
+        dateOfBirth: admin.dateOfBirth || null,
+        joiningDate: admin.joiningDate || null,
+        emergencyContactName: admin.emergencyContactName || '',
+        emergencyContactPhone: admin.emergencyContactPhone || '',
+        notes: admin.notes || '',
+        companyId: admin.companyId || null,
+        companyIds: admin.companyIds || []
       }
     }
   )
@@ -452,6 +485,11 @@ export const resetAdminPassword = async (id, password, actor = {}) => {
     throw Object.assign(new Error('Invalid admin id'), { statusCode: 400 })
   }
 
+  const nextPassword = String(password || '')
+  if (nextPassword.length < 6) {
+    throw Object.assign(new Error('Password must be at least 6 characters'), { statusCode: 400 })
+  }
+
   const admin = await Admin.findById(id)
   if (!admin) {
     throw Object.assign(new Error('Admin not found'), { statusCode: 404 })
@@ -462,7 +500,7 @@ export const resetAdminPassword = async (id, password, actor = {}) => {
     throw Object.assign(new Error('Linked user not found'), { statusCode: 404 })
   }
 
-  user.passwordHash = await bcrypt.hash(String(password || ''), 10)
+  user.passwordHash = await bcrypt.hash(nextPassword, 10)
   user.tokenVersion = Number(user.tokenVersion || 1) + 1
   await user.save()
   await RefreshToken.deleteMany({ userId: user._id })
@@ -501,6 +539,18 @@ export const assignCompanies = async (id, companyIds = [], actor = {}) => {
   admin.companyIds = normalized
   admin.companyId = normalized[0]
   await admin.save()
+
+  if (admin.userId) {
+    await User.updateOne(
+      { _id: admin.userId },
+      {
+        $set: {
+          companyId: admin.companyId,
+          companyIds: admin.companyIds
+        }
+      }
+    )
+  }
 
   await addActivityLog(admin._id, {
     action: 'ADMIN_COMPANIES_ASSIGNED',
@@ -571,7 +621,7 @@ export const assignRoleToAdmin = async (id, roleName, actor = {}) => {
   await admin.save()
 
   if (admin.userId) {
-    await User.updateOne({ _id: admin.userId }, { $set: { role } })
+    await User.updateOne({ _id: admin.userId }, { $set: { role: 'admin' } })
   }
 
   await addActivityLog(admin._id, {

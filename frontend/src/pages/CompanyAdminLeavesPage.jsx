@@ -8,6 +8,7 @@ import Modal from '../components/ui/Modal'
 import LoadingSkeleton from '../components/ui/LoadingSkeleton'
 import EmptyState from '../components/ui/EmptyState'
 import StatCard from '../components/ui/StatCard'
+import SearchableSelect from '../components/ui/SearchableSelect'
 import { getCurrentUser } from '../utils/auth'
 import {
   getLeaves,
@@ -72,20 +73,39 @@ function CompanyAdminLeavesPage() {
   }, [toast])
 
   const loadMeta = async () => {
-    try {
-      const [deptRes, empRes, policyRes] = await Promise.all([
-        getDepartments({ status: 'all' }),
-        getEmployees({ status: 'all', limit: 500 }),
-        getLeavePolicy()
-      ])
-      setDepartments(deptRes?.data || [])
-      setEmployees(empRes?.data || [])
-      setPolicy(policyRes?.data || initialPolicy)
-    } catch (_err) {
-      setDepartments([])
-      setEmployees([])
-      setPolicy(initialPolicy)
-      setToast({ type: 'error', message: 'Failed to load leave meta data' })
+    const fallbackSelfEmployee = isHrUser && selfEmployeeId
+      ? [{
+          id: selfEmployeeId,
+          _id: selfEmployeeId,
+          employeeId: selfEmployeeId,
+          name: currentUser?.name || currentUser?.fullName || 'HR User',
+          email: currentUser?.email || '',
+          departmentId: currentUser?.departmentId || '',
+          departmentName: currentUser?.department || currentUser?.departmentName || '',
+          status: currentUser?.status || 'active'
+        }]
+      : []
+
+    const [deptRes, empRes, policyRes] = await Promise.allSettled([
+      getDepartments({ status: 'all' }),
+      getEmployees({ status: 'all', limit: 500 }),
+      getLeavePolicy()
+    ])
+
+    const departmentRows = deptRes.status === 'fulfilled' ? (deptRes.value?.data || []) : []
+    const employeeRows = empRes.status === 'fulfilled' ? (empRes.value?.data || []) : []
+    const policyRows = policyRes.status === 'fulfilled' ? (policyRes.value?.data || initialPolicy) : initialPolicy
+
+    const selfOption = isHrUser && selfEmployeeId && !employeeRows.some((item) => String(item.employeeId || item.id || item._id) === selfEmployeeId)
+      ? fallbackSelfEmployee
+      : []
+
+    setDepartments(departmentRows)
+    setEmployees(employeeRows.length > 0 ? [...selfOption, ...employeeRows] : fallbackSelfEmployee)
+    setPolicy(policyRows)
+
+    if (deptRes.status === 'rejected' || empRes.status === 'rejected' || policyRes.status === 'rejected') {
+      setToast({ type: 'error', message: 'Some leave setup data could not be loaded, but employee search is still available.' })
     }
   }
 
@@ -132,6 +152,47 @@ function CompanyAdminLeavesPage() {
     () => Object.fromEntries(departments.map((d) => [String(d.id || d._id), d.name || 'Department'])),
     [departments]
   )
+
+  const employeeOptions = useMemo(() => {
+    const merged = new Map()
+    for (const item of employees) {
+      const value = String(item.employeeId || item.employeeCode || item.id || item._id || '').trim()
+      if (!value) continue
+
+      const departmentName = item.departmentName || item.department || deptMap[String(item.departmentId || '')] || ''
+      const email = String(item.email || item.loginEmail || '').trim()
+      const status = String(item.status || '').trim()
+      const name = String(item.name || item.fullName || item.employeeName || 'Employee').trim()
+
+      merged.set(value.toUpperCase(), {
+        value,
+        label: `${name} (${value})`,
+        meta: [departmentName, email, status].filter(Boolean).join(' | '),
+        searchText: [name, value, email, departmentName, status].filter(Boolean).join(' ')
+      })
+    }
+    return [...merged.values()]
+  }, [employees, deptMap])
+
+  const frequentEmployees = useMemo(() => employeeOptions.slice(0, 5), [employeeOptions])
+
+  const selfEmployeeOption = useMemo(() => {
+    if (!isHrUser || !selfEmployeeId) return null
+    const found = employeeOptions.find((item) => String(item.value) === selfEmployeeId)
+    if (found) return found
+    return {
+      value: selfEmployeeId,
+      label: `${currentUser?.name || currentUser?.fullName || 'HR User'} (${selfEmployeeId})`,
+      meta: [currentUser?.departmentName || currentUser?.department || '', currentUser?.email || '', currentUser?.status || 'active'].filter(Boolean).join(' | '),
+      searchText: [
+        currentUser?.name || currentUser?.fullName || 'HR User',
+        selfEmployeeId,
+        currentUser?.email || '',
+        currentUser?.departmentName || currentUser?.department || '',
+        currentUser?.status || 'active'
+      ].filter(Boolean).join(' ')
+    }
+  }, [currentUser, employeeOptions, isHrUser, selfEmployeeId])
 
   const displayRows = useMemo(
     () => rows.map((row) => ({
@@ -471,16 +532,15 @@ function CompanyAdminLeavesPage() {
               <div className="inline-action-card"><strong>Earned</strong><span>{selfBalanceLoading ? '...' : (selfBalance?.balance?.earned ?? 0)} left</span></div>
             </div>
           ) : null}
-          <FilterDropdown
+          <SearchableSelect
             label="Employee"
             value={createForm.employeeId}
             onChange={(value) => setCreateForm((prev) => ({ ...prev, employeeId: value }))}
-            options={isHrUser
-              ? employees
-                .filter((e) => String(e.employeeId || e.id || e._id) === selfEmployeeId)
-                .map((e) => ({ value: String(e.employeeId || e.id || e._id), label: `${e.name} (${e.employeeId || e.id || e._id})` }))
-              : [{ value: '', label: 'Select employee' }, ...employees.map((e) => ({ value: String(e.employeeId || e.id || e._id), label: `${e.name} (${e.employeeId || e.id || e._id})` }))]
-            }
+            options={isHrUser && selfEmployeeOption ? [selfEmployeeOption] : [{ value: '', label: 'Select employee', meta: 'Search the full roster' }, ...employeeOptions]}
+            frequentOptions={isHrUser && selfEmployeeOption ? [selfEmployeeOption] : frequentEmployees}
+            placeholder="Select employee"
+            searchPlaceholder="Search name, ID, email, department"
+            emptyText="No matching employee found"
           />
           <FilterDropdown
             label="Leave Type"
@@ -501,16 +561,15 @@ function CompanyAdminLeavesPage() {
 
       <Modal open={editOpen} title="Edit Leave Request" onClose={() => { if (!submitting) setEditOpen(false) }}>
         <form className="modal-form" onSubmit={onEditLeave}>
-          <FilterDropdown
+          <SearchableSelect
             label="Employee"
             value={editForm.employeeId}
             onChange={(value) => setEditForm((prev) => ({ ...prev, employeeId: value }))}
-            options={isHrUser
-              ? employees
-                .filter((e) => String(e.employeeId || e.id || e._id) === selfEmployeeId)
-                .map((e) => ({ value: String(e.employeeId || e.id || e._id), label: `${e.name} (${e.employeeId || e.id || e._id})` }))
-              : [{ value: '', label: 'Select employee' }, ...employees.map((e) => ({ value: String(e.employeeId || e.id || e._id), label: `${e.name} (${e.employeeId || e.id || e._id})` }))]
-            }
+            options={isHrUser && selfEmployeeOption ? [selfEmployeeOption] : [{ value: '', label: 'Select employee', meta: 'Search the full roster' }, ...employeeOptions]}
+            frequentOptions={isHrUser && selfEmployeeOption ? [selfEmployeeOption] : frequentEmployees}
+            placeholder="Select employee"
+            searchPlaceholder="Search name, ID, email, department"
+            emptyText="No matching employee found"
           />
           <FilterDropdown
             label="Leave Type"

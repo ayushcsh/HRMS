@@ -1,211 +1,373 @@
 import { useEffect, useMemo, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import {
+  Archive,
+  CalendarClock,
+  CheckCircle2,
+  Database,
+  Download,
+  FolderArchive,
+  HardDriveDownload,
+  Save,
+  TimerReset
+} from 'lucide-react'
 import PageHeader from '../../components/ui/PageHeader'
 import DataTable from '../../components/ui/DataTable'
 import Button from '../../components/ui/Button'
 import FormInput from '../../components/ui/FormInput'
-import { navItems } from '../../data/dashboardData'
-import { readJsonStorage, writeJsonStorage } from '../../utils/browserStorage'
+import FilterDropdown from '../../components/ui/FilterDropdown'
+import {
+  downloadBackup,
+  getBackupOverview,
+  listBackupLogs,
+  runBackup,
+  saveBackupSettings
+} from '../../api/backupRestoreApi'
 
-const backupTypes = ['Database Backup', 'File Backup', 'Automatic Backup', 'Manual Backup', 'Backup Scheduling', 'Cloud Backup', 'Backup Encryption', 'Backup Logs']
-const restoreTypes = ['Restore Database', 'Restore Files', 'Disaster Recovery']
-
-const allTypes = [...backupTypes, ...restoreTypes]
-const BACKUP_STORAGE_KEY = 'hrms_frontend_backup_restore_v1'
-
-const seedLogs = [
-  { id: 'bk-1', type: 'Database Backup', mode: 'manual', target: 'prod-main-db', status: 'success', details: 'Snapshot completed in 2m 14s', dateTime: '2026-05-31T09:10:00.000Z' },
-  { id: 'bk-2', type: 'Restore Database', mode: 'manual', target: 'staging-db', status: 'success', details: 'Restored from backup v2.1.0', dateTime: '2026-05-31T11:45:00.000Z' },
-  { id: 'bk-3', type: 'Cloud Backup', mode: 'automatic', target: 's3://hrms-backups', status: 'success', details: 'Nightly cloud sync complete', dateTime: '2026-05-31T02:00:00.000Z' }
-]
-
-const actionMeta = {
-  'Database Backup': 'Create database snapshot of selected target.',
-  'File Backup': 'Create backup package for selected file path.',
-  'Automatic Backup': 'Run scheduled-style backup simulation.',
-  'Manual Backup': 'Run immediate on-demand backup.',
-  'Backup Scheduling': 'Save schedule run entry for selected target.',
-  'Cloud Backup': 'Push backup to cloud destination.',
-  'Backup Encryption': 'Backup with encryption flag enabled.',
-  'Backup Logs': 'View only mode for backup audit history.',
-  'Restore Database': 'Restore database from latest available backup.',
-  'Restore Files': 'Restore files to selected path.',
-  'Disaster Recovery': 'Run disaster recovery simulation workflow.'
+const initialSettings = {
+  scheduleEnabled: true,
+  scheduleFrequency: 'daily',
+  scheduleTime: '02:00',
+  retentionDays: 30,
+  backupDirectory: 'storage/backups'
 }
 
-function BackupRestoreModulePage({ page }) {
-  const { pathname } = useLocation()
-  const [logs, setLogs] = useState(() => {
-    const saved = readJsonStorage(BACKUP_STORAGE_KEY, null)
-    return saved?.logs?.length ? saved.logs : seedLogs
+const scheduleOptions = [
+  { value: 'hourly', label: 'Hourly' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' }
+]
+
+const formatDateTime = (value) => {
+  if (!value) return '-'
+  return new Date(value).toLocaleString([], {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
   })
+}
+
+const formatBytes = (bytes = 0) => {
+  const value = Number(bytes) || 0
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`
+  return `${(value / 1024 / 1024).toFixed(1)} MB`
+}
+
+const getFileName = (fileUrl = '') => {
+  const text = String(fileUrl || '')
+  if (!text) return '-'
+  return text.split('/').filter(Boolean).at(-1) || text
+}
+
+const shortChecksum = (value = '') => {
+  const text = String(value || '')
+  if (!text) return '-'
+  return `${text.slice(0, 10)}...${text.slice(-6)}`
+}
+
+const getScheduleLabel = (settings = initialSettings) => {
+  if (!settings.scheduleEnabled) return 'Off'
+  const frequency = String(settings.scheduleFrequency || 'daily')
+  return `${frequency.charAt(0).toUpperCase()}${frequency.slice(1)} at ${settings.scheduleTime || '02:00'}`
+}
+
+function BackupRestoreModulePage() {
+  const [logs, setLogs] = useState([])
   const [toast, setToast] = useState({ type: '', message: '' })
-  const [target, setTarget] = useState('')
+  const [target, setTarget] = useState('platform-data.zip')
   const [details, setDetails] = useState('')
-  const [selectedType, setSelectedType] = useState('Database Backup')
   const [lastAction, setLastAction] = useState(null)
+  const [settings, setSettings] = useState(initialSettings)
+  const [overview, setOverview] = useState({ latestBackup: null, backupCount: 0 })
+  const [loading, setLoading] = useState(false)
+  const [executing, setExecuting] = useState(false)
+  const [savingSettings, setSavingSettings] = useState(false)
+  const [downloadingId, setDownloadingId] = useState('')
 
-  const activeGroup = useMemo(() => {
-    if (page && restoreTypes.includes(page)) return 'Restore'
-    return 'Backup'
-  }, [page])
+  const latestBackup = overview.latestBackup
 
-  const currentTypes = activeGroup === 'Backup' ? backupTypes : restoreTypes
-  const backupModule = navItems.find((item) => item.label === 'Backup & Restore')
-  const backupGroupTabs = useMemo(() => ([
+  const statusCards = useMemo(() => [
     {
-      label: 'Backup',
-      path: backupModule?.children.find((child) => backupTypes.includes(child.label))?.path || '',
-      active: activeGroup === 'Backup'
+      label: 'ZIP Backups',
+      value: overview.backupCount,
+      meta: latestBackup ? `Latest ${formatDateTime(latestBackup.dateTime)}` : 'No backup yet',
+      Icon: Archive,
+      tone: 'blue'
     },
     {
-      label: 'Restore',
-      path: backupModule?.children.find((child) => restoreTypes.includes(child.label))?.path || '',
-      active: activeGroup === 'Restore'
+      label: 'Schedule',
+      value: settings.scheduleEnabled ? 'Active' : 'Paused',
+      meta: getScheduleLabel(settings),
+      Icon: CalendarClock,
+      tone: settings.scheduleEnabled ? 'green' : 'amber'
+    },
+    {
+      label: 'Retention',
+      value: `${settings.retentionDays || 30} days`,
+      meta: 'Local backup policy',
+      Icon: TimerReset,
+      tone: 'violet'
+    },
+    {
+      label: 'Storage',
+      value: 'Local ZIP',
+      meta: settings.backupDirectory || initialSettings.backupDirectory,
+      Icon: FolderArchive,
+      tone: 'slate'
     }
-  ]), [activeGroup, backupModule])
-  const activeGroupChildren = useMemo(
-    () => currentTypes.map((type) => ({
-      label: type,
-      path: backupModule?.children.find((child) => child.label === type)?.path || ''
-    })),
-    [currentTypes, backupModule]
-  )
-
-  useEffect(() => {
-    if (page && allTypes.includes(page)) {
-      setSelectedType(page)
-      return
-    }
-    setSelectedType(currentTypes[0])
-  }, [page, activeGroup])
-
-  useEffect(() => {
-    writeJsonStorage(BACKUP_STORAGE_KEY, { logs })
-  }, [logs])
-
-  const visibleRows = useMemo(() => logs
-    .filter((row) => (activeGroup === 'Backup' ? backupTypes.includes(row.type) : restoreTypes.includes(row.type)))
-    .map((x) => ({ ...x, dateTime: new Date(x.dateTime).toLocaleString() })), [logs, activeGroup])
-
-  const cols = [
-    { key: 'type', label: 'Type' },
-    { key: 'mode', label: 'Mode' },
-    { key: 'target', label: 'Target' },
-    { key: 'status', label: 'Status' },
-    { key: 'details', label: 'Details' },
-    { key: 'dateTime', label: 'Date/Time' }
-  ]
+  ], [latestBackup, overview.backupCount, settings])
 
   const showToast = (type, message) => {
     setToast({ type, message })
-    setTimeout(() => setToast({ type: '', message: '' }), 1600)
+    setTimeout(() => setToast({ type: '', message: '' }), 2200)
   }
 
-  const executeAction = () => {
-    if (selectedType === 'Backup Logs') {
-      showToast('success', 'View mode selected. Check logs section below.')
-      const logsPanel = document.getElementById('backup-logs-section')
-      if (logsPanel) logsPanel.scrollIntoView({ behavior: 'auto', block: 'start' })
-      return
+  const loadWorkspace = async () => {
+    setLoading(true)
+    try {
+      const [overviewResponse, logsResponse] = await Promise.all([
+        getBackupOverview(),
+        listBackupLogs({ page: 1, limit: 200 })
+      ])
+      const data = overviewResponse?.data || {}
+      setOverview({
+        latestBackup: data.latestBackup || null,
+        backupCount: data.backupCount || 0
+      })
+      setSettings(data.settings || initialSettings)
+      setLogs(logsResponse?.items || [])
+    } catch (error) {
+      showToast('error', error?.response?.data?.message || 'Failed to load Backup')
+    } finally {
+      setLoading(false)
     }
+  }
+
+  useEffect(() => {
+    loadWorkspace()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const getDownloadFileName = (response, fallback = 'hrms-backup.zip') => {
+    const disposition = response?.headers?.['content-disposition'] || ''
+    const utfMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i)
+    if (utfMatch?.[1]) return decodeURIComponent(utfMatch[1].replace(/"/g, ''))
+
+    const nameMatch = disposition.match(/filename="?([^";]+)"?/i)
+    return nameMatch?.[1] || fallback
+  }
+
+  const handleDownload = async (row) => {
+    if (!row?.id) return
+    setDownloadingId(row.id)
+    try {
+      const response = await downloadBackup(row.id)
+      const fileName = getDownloadFileName(response, row.rawFileName || 'hrms-backup.zip')
+      const blob = new Blob([response.data], { type: response.headers?.['content-type'] || 'application/zip' })
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = fileName
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+      showToast('success', 'Backup download started')
+    } catch (error) {
+      showToast('error', error?.response?.data?.message || 'Failed to download backup')
+    } finally {
+      setDownloadingId('')
+    }
+  }
+
+  const visibleRows = useMemo(() => logs.map((item) => ({
+    ...item,
+    dateTime: formatDateTime(item.dateTime),
+    rawFileName: getFileName(item.fileUrl),
+    fileUrl: getFileName(item.fileUrl),
+    fileSize: formatBytes(item.fileSize),
+    checksum: shortChecksum(item.checksum),
+    actor: item.actor || 'System',
+    download: (
+      <button
+        type="button"
+        className="backup-download-btn"
+        onClick={() => handleDownload(item)}
+        disabled={downloadingId === item.id || item.status !== 'success'}
+      >
+        <Download size={15} />
+        <span>{downloadingId === item.id ? 'Downloading' : 'Download'}</span>
+      </button>
+    )
+  })), [logs, downloadingId])
+
+  const cols = [
+    { key: 'type', label: 'Type' },
+    { key: 'target', label: 'Target' },
+    { key: 'status', label: 'Status' },
+    { key: 'fileUrl', label: 'ZIP File' },
+    { key: 'fileSize', label: 'Size' },
+    { key: 'checksum', label: 'Checksum' },
+    { key: 'actor', label: 'Actor' },
+    { key: 'dateTime', label: 'Date/Time' },
+    { key: 'download', label: 'Download', sortable: false }
+  ]
+
+  const executeBackup = async () => {
     if (!target.trim()) {
-      showToast('error', 'Target is required for this action')
+      showToast('error', 'Zip file name or target is required')
       return
     }
-    const resolvedTarget = target || (activeGroup === 'Backup' ? 'default-backup-target' : 'default-restore-target')
-    const next = {
-      id: `bk-${Date.now()}`,
-      type: selectedType,
-      mode: selectedType.includes('Automatic') ? 'automatic' : 'manual',
-      target: resolvedTarget,
-      status: 'success',
-      details: details || `${selectedType} executed from frontend workspace`,
-      dateTime: new Date().toISOString()
+
+    setExecuting(true)
+    try {
+      const response = await runBackup({ type: 'Zip Backup', target, details })
+      if (response?.data) {
+        setLogs((prev) => [response.data, ...prev])
+        setLastAction({
+          type: response.data.type,
+          target: response.data.target,
+          fileUrl: response.data.fileUrl,
+          size: response.data.fileSize,
+          at: response.data.dateTime
+        })
+      }
+      setDetails('')
+      showToast('success', response?.message || 'Zip backup created')
+      await loadWorkspace()
+      setTimeout(() => {
+        document.getElementById('backup-logs-section')?.scrollIntoView({ behavior: 'auto', block: 'start' })
+      }, 120)
+    } catch (error) {
+      showToast('error', error?.response?.data?.message || 'Failed to create zip backup')
+    } finally {
+      setExecuting(false)
     }
-    setLogs((prev) => [next, ...prev])
-    setLastAction({
-      type: selectedType,
-      target: resolvedTarget,
-      at: new Date().toLocaleString()
-    })
-    setTarget('')
-    setDetails('')
-    showToast('success', `${selectedType} completed (frontend only)`)
-    setTimeout(() => {
-      const logsPanel = document.getElementById('backup-logs-section')
-      if (logsPanel) logsPanel.scrollIntoView({ behavior: 'auto', block: 'start' })
-    }, 120)
+  }
+
+  const saveSettings = async () => {
+    setSavingSettings(true)
+    try {
+      const response = await saveBackupSettings({ value: settings })
+      setSettings(response?.data?.value || settings)
+      showToast('success', response?.message || 'Backup settings saved')
+    } catch (error) {
+      showToast('error', error?.response?.data?.message || 'Failed to save backup settings')
+    } finally {
+      setSavingSettings(false)
+    }
   }
 
   return (
-    <section className="section-layout">
+    <section className="section-layout backup-page">
       <PageHeader
-        title={activeGroup === 'Backup' ? 'Backup Operations' : 'Restore Operations'}
-        description="Frontend-only workspace for backup and restore workflows with live activity logs."
-        breadcrumb={['Super Admin', 'Backup & Restore', activeGroup]}
-        primaryActionLabel="Refresh"
-        onPrimaryAction={() => showToast('success', 'Refreshed (frontend state)')}
+        title="Backup Operations"
+        primaryActionLabel={loading ? 'Refreshing...' : 'Refresh'}
+        onPrimaryAction={loadWorkspace}
       />
       {toast.message ? <div className={`toast toast-${toast.type}`}>{toast.message}</div> : null}
 
-      <div className="workspace-nav backup-workspace-nav" aria-label="Backup category navigation">
-        {backupGroupTabs.map((tab) => (
-          <NavLink
-            key={tab.label}
-            to={tab.path || pathname}
-            className={({ isActive }) => `workspace-nav-chip ${isActive || tab.active ? 'active' : ''}`}
-          >
-            {tab.label.toUpperCase()}
-          </NavLink>
+      <div className="backup-status-grid">
+        {statusCards.map(({ label, value, meta, Icon, tone }) => (
+          <article className={`backup-status-card tone-${tone}`} key={label}>
+            <div className="backup-status-icon"><Icon size={19} /></div>
+            <div>
+              <span>{label}</span>
+              <strong>{value}</strong>
+              <p>{meta}</p>
+            </div>
+          </article>
         ))}
       </div>
 
-      <div className="workspace-subnav backup-workspace-subnav" aria-label="Backup module navigation">
-        {activeGroupChildren.map((item) => (
-          <NavLink
-            key={item.label}
-            to={item.path || pathname}
-            className={({ isActive }) => `workspace-nav-chip ${isActive ? 'active' : ''}`}
-          >
-            {item.label}
-          </NavLink>
-        ))}
-      </div>
-
-      <div className="panel">
-        <h3>{activeGroup} Actions</h3>
-        <p style={{ marginTop: '-2px', color: 'var(--muted)' }}>
-          Step 1: Select action. Step 2: Enter target/details. Step 3: Click execute.
-        </p>
-        <div className="form-grid">
-          <FormInput label="Target *" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="database / files / cloud path" />
-          <FormInput label="Details" value={details} onChange={(e) => setDetails(e.target.value)} placeholder="optional notes" />
-        </div>
-        <div className="actions-row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
-          {currentTypes.map((type) => (
-            <Button key={type} variant={selectedType === type ? 'primary' : 'ghost'} onClick={() => setSelectedType(type)}>{type}</Button>
-          ))}
-        </div>
-        <div className="panel" style={{ marginTop: 10, marginBottom: 0 }}>
-          <strong>Selected:</strong> {selectedType}
-          <br />
-          <span style={{ color: 'var(--muted)' }}>{actionMeta[selectedType]}</span>
-        </div>
-        <div className="actions-row" style={{ marginTop: 10 }}>
-          <Button className="backup-execute-btn" onClick={executeAction}>{selectedType === 'Backup Logs' ? 'Open Backup Logs' : `Execute ${selectedType}`}</Button>
-        </div>
-        {lastAction ? (
-          <div className="panel" style={{ marginTop: 10, marginBottom: 0 }}>
-            <strong>Last Action:</strong> {lastAction.type} on <strong>{lastAction.target}</strong> at {lastAction.at}
+      <div className="backup-work-grid">
+        <section className="backup-card backup-run-card">
+          <div className="backup-card-head">
+            <div>
+              <span className="backup-kicker">Manual ZIP</span>
+              <h3>Create Backup</h3>
+            </div>
+            <div className="backup-source-pill">
+              <Database size={16} />
+              <span>MongoDB</span>
+            </div>
           </div>
-        ) : null}
+
+          <div className="backup-form-grid">
+            <FormInput label="ZIP Target" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="platform-data.zip" />
+            <FormInput label="Notes" value={details} onChange={(event) => setDetails(event.target.value)} placeholder="optional" />
+          </div>
+
+          <div className="backup-run-footer">
+            <div className="backup-output-path">
+              <span>Output</span>
+              <strong>{settings.backupDirectory || initialSettings.backupDirectory}</strong>
+            </div>
+            <Button className="backup-execute-btn" onClick={executeBackup} disabled={executing}>
+              <HardDriveDownload size={17} />
+              {executing ? 'Creating ZIP...' : 'Create ZIP Backup'}
+            </Button>
+          </div>
+
+          {lastAction ? (
+            <div className="backup-result-strip">
+              <CheckCircle2 size={18} />
+              <div>
+                <strong>{getFileName(lastAction.fileUrl)}</strong>
+                <span>{formatBytes(lastAction.size)} | {formatDateTime(lastAction.at)}</span>
+              </div>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="backup-card backup-policy-card">
+          <div className="backup-card-head">
+            <div>
+              <span className="backup-kicker">Policy</span>
+              <h3>Backup Settings</h3>
+            </div>
+            <label className="backup-toggle">
+              <input type="checkbox" checked={Boolean(settings.scheduleEnabled)} onChange={(event) => setSettings((prev) => ({ ...prev, scheduleEnabled: event.target.checked }))} />
+              <span className="backup-switch" />
+              <span>{settings.scheduleEnabled ? 'On' : 'Off'}</span>
+            </label>
+          </div>
+
+          <div className="backup-settings-grid">
+            <FilterDropdown label="Frequency" value={settings.scheduleFrequency} onChange={(value) => setSettings((prev) => ({ ...prev, scheduleFrequency: value }))} options={scheduleOptions} />
+            <FormInput label="Time" value={settings.scheduleTime || ''} onChange={(event) => setSettings((prev) => ({ ...prev, scheduleTime: event.target.value }))} />
+            <FormInput label="Directory" value={settings.backupDirectory || ''} onChange={(event) => setSettings((prev) => ({ ...prev, backupDirectory: event.target.value }))} />
+            <FormInput label="Retention Days" type="number" min="1" value={String(settings.retentionDays ?? '')} onChange={(event) => setSettings((prev) => ({ ...prev, retentionDays: Number(event.target.value) }))} />
+          </div>
+
+          <div className="backup-policy-footer">
+            <div>
+              <span>Next Schedule</span>
+              <strong>{getScheduleLabel(settings)}</strong>
+            </div>
+            <Button variant="ghost" onClick={saveSettings} disabled={savingSettings}>
+              <Save size={16} />
+              {savingSettings ? 'Saving...' : 'Save'}
+            </Button>
+          </div>
+        </section>
       </div>
 
-      <div className="panel" id="backup-logs-section">
-        <h3>{activeGroup} Logs</h3>
-        <DataTable columns={cols} rows={visibleRows} showActions={false} emptyTitle={`No ${activeGroup.toLowerCase()} logs found`} />
-      </div>
+      <section className="backup-card backup-log-card" id="backup-logs-section">
+        <div className="backup-card-head">
+          <div>
+            <span className="backup-kicker">History</span>
+            <h3>Backup Logs</h3>
+          </div>
+          <div className="backup-log-summary">
+            <span>{visibleRows.length} records</span>
+          </div>
+        </div>
+        <DataTable columns={cols} rows={visibleRows} loading={loading} showActions={false} hideEmptyState={false} emptyTitle="No backup logs found" />
+      </section>
     </section>
   )
 }

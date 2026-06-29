@@ -15,7 +15,7 @@ import {
   deletePerformanceReview,
   listPerformanceReviews,
   updatePerformanceReview
-} from '../api/adminPerformanceApi'
+} from '../api/hrPerformanceApi'
 
 const resetForm = () => ({
   cycle: '',
@@ -57,7 +57,13 @@ function HrPerformancePage() {
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      load()
+    }, 250)
+    return () => clearTimeout(timer)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, cycle, status, employeeId])
   useEffect(() => {
     if (!toast) return undefined
     const t = setTimeout(() => setToast(null), 2800)
@@ -302,11 +308,15 @@ function HrPerformancePage() {
         onCancel={() => setConfirmOpen(false)}
         onConfirm={async () => {
           if (!selected?.id) return
-          await deletePerformanceReview(selected.id)
-          setConfirmOpen(false)
-          setSelected(null)
-          setToast({ type: 'success', message: 'Performance review deleted' })
-          await load()
+          try {
+            await deletePerformanceReview(selected.id)
+            setConfirmOpen(false)
+            setSelected(null)
+            setToast({ type: 'success', message: 'Performance review deleted' })
+            await load()
+          } catch (error) {
+            setToast({ type: 'error', message: error?.response?.data?.message || 'Failed to delete performance review' })
+          }
         }}
       />
     </section>

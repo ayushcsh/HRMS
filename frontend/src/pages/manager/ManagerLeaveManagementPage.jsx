@@ -11,6 +11,7 @@ import Modal from '../../components/ui/Modal'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import LoadingSkeleton from '../../components/ui/LoadingSkeleton'
 import EmptyState from '../../components/ui/EmptyState'
+import { useAuth } from '../../hooks/useAuth'
 import {
   applyManagerLeave,
   approveManagerLeave,
@@ -37,6 +38,15 @@ const formatDate = (value) => {
   return date.toISOString().slice(0, 10)
 }
 
+const extractList = (payload) => {
+  if (Array.isArray(payload)) return payload
+  if (Array.isArray(payload?.data)) return payload.data
+  if (Array.isArray(payload?.items)) return payload.items
+  return []
+}
+
+const extractItem = (payload) => payload?.data || payload?.item || payload || null
+
 function ManagerLeaveManagementPage({
   portalLabel = 'Manager Portal',
   myTabLabel = 'My Leave',
@@ -45,11 +55,15 @@ function ManagerLeaveManagementPage({
   teamViewTitle = 'Leave Management',
   myViewDescription = 'Apply and track your leave requests with balance and policy visibility.',
   teamViewDescription = 'Review and action leave requests from employees assigned to you.',
-  entityLabel = 'Team Member'
+  entityLabel = 'Team Member',
+  allowEmployeeLeaveAssignment = false,
+  assignmentActionLabel = 'Assign Leave',
+  defaultEmployeeTab = 'Pending Requests'
 } = {}) {
+  const { user } = useAuth()
   const [searchParams] = useSearchParams()
   const employeeIdFromQuery = searchParams.get('employeeId') || 'all'
-  const [activeTab, setActiveTab] = useState('Pending Requests')
+  const [activeTab, setActiveTab] = useState(defaultEmployeeTab)
   const [leaveView, setLeaveView] = useState('employee')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -73,6 +87,8 @@ function ManagerLeaveManagementPage({
   const [rejectionReason, setRejectionReason] = useState('')
   const [applyOpen, setApplyOpen] = useState(false)
   const [applyForm, setApplyForm] = useState({ leaveType: 'casual', startDate: '', endDate: '', reason: '' })
+  const [assignOpen, setAssignOpen] = useState(false)
+  const [assignForm, setAssignForm] = useState({ employeeId: '', leaveType: 'casual', startDate: '', endDate: '', reason: '' })
 
   useEffect(() => {
     if (!toast) return undefined
@@ -86,13 +102,13 @@ function ManagerLeaveManagementPage({
     try {
       if (activeTab === 'My Leave Requests') {
         const data = await getMyManagerLeaves({ leaveType, status: statusFilter })
-        setRows(data?.data || [])
+        setRows(extractList(data))
         return
       }
       const tabStatus = tabToStatus[activeTab] || 'all'
       const effectiveStatus = statusFilter === 'all' ? tabStatus : statusFilter
       const data = await getManagerLeaves({ status: effectiveStatus, leaveType, employeeId })
-      setRows(data?.data || [])
+      setRows(extractList(data))
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Failed to load leave requests')
       setRows([])
@@ -105,7 +121,7 @@ function ManagerLeaveManagementPage({
     const loadTeam = async () => {
       try {
         const response = await getManagerTeam()
-        setTeam(response?.data || [])
+        setTeam(extractList(response))
       } catch (_err) {
         setTeam([])
       }
@@ -137,7 +153,7 @@ function ManagerLeaveManagementPage({
   const switchToEmployeeLeave = () => {
     setLeaveView('employee')
     if (activeTab === 'My Leave Requests') {
-      setActiveTab('Pending Requests')
+      setActiveTab(defaultEmployeeTab)
     }
   }
 
@@ -165,6 +181,32 @@ function ManagerLeaveManagementPage({
     ...team.map((item) => ({ value: String(item.employeeId), label: item.name }))
   ]), [team])
 
+  const assignEmployeeOptions = useMemo(() => {
+    const currentKeys = new Set([
+      user?.id,
+      user?._id,
+      user?.userId,
+      user?.employeeId,
+      user?.employeeCode,
+      String(user?.email || '').toLowerCase()
+    ].map((item) => String(item || '').trim()).filter(Boolean))
+
+    return team
+      .filter((item) => {
+        const itemKeys = [
+          item.id,
+          item._id,
+          item.userId,
+          item.employeeId,
+          item.employeeCode,
+          String(item.email || '').toLowerCase(),
+          String(item.loginEmail || '').toLowerCase()
+        ].map((value) => String(value || '').trim()).filter(Boolean)
+        return !itemKeys.some((key) => currentKeys.has(key))
+      })
+      .map((item) => ({ value: String(item.employeeId), label: item.name }))
+  }, [team, user])
+
   const openDetails = async (leaveId) => {
     setSelectedLeaveId(leaveId)
     setDetailsOpen(true)
@@ -172,7 +214,7 @@ function ManagerLeaveManagementPage({
     setSelectedLeave(null)
     try {
       const payload = await getManagerLeaveById(leaveId)
-      setSelectedLeave(payload?.data || null)
+      setSelectedLeave(extractItem(payload))
     } catch (_err) {
       setSelectedLeave(null)
     } finally {
@@ -245,6 +287,41 @@ function ManagerLeaveManagementPage({
       await loadLeaves()
     } catch (err) {
       setToast({ type: 'error', message: err?.response?.data?.message || 'Failed to apply leave' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const onAssignLeave = async () => {
+    if (!assignForm.employeeId) {
+      setToast({ type: 'error', message: `${entityLabel} is required` })
+      return
+    }
+    if (!assignForm.startDate || !assignForm.endDate) {
+      setToast({ type: 'error', message: 'Start date and end date are required' })
+      return
+    }
+    if (new Date(assignForm.endDate) < new Date(assignForm.startDate)) {
+      setToast({ type: 'error', message: 'End date cannot be before start date' })
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      await applyManagerLeave({
+        ...assignForm,
+        status: 'approved',
+        source: 'hr-assigned'
+      })
+      setAssignOpen(false)
+      setAssignForm({ employeeId: '', leaveType: 'casual', startDate: '', endDate: '', reason: '' })
+      setToast({ type: 'success', message: 'Leave assigned successfully' })
+      setLeaveView('employee')
+      setActiveTab('Leave History')
+      setStatusFilter('all')
+      await loadLeaves()
+    } catch (err) {
+      setToast({ type: 'error', message: err?.response?.data?.message || 'Failed to assign leave' })
     } finally {
       setSubmitting(false)
     }
@@ -337,8 +414,14 @@ function ManagerLeaveManagementPage({
         title={leaveView === 'my' ? myViewTitle : teamViewTitle}
         description={leaveView === 'my' ? myViewDescription : teamViewDescription}
         breadcrumb={leaveView === 'my' ? [portalLabel, myViewTitle] : [portalLabel, teamViewTitle]}
-        primaryActionLabel="Apply Leave"
-        onPrimaryAction={() => setApplyOpen(true)}
+        primaryActionLabel={leaveView === 'employee' && allowEmployeeLeaveAssignment ? assignmentActionLabel : 'Apply Leave'}
+        onPrimaryAction={() => {
+          if (leaveView === 'employee' && allowEmployeeLeaveAssignment) {
+            setAssignOpen(true)
+            return
+          }
+          setApplyOpen(true)
+        }}
       />
 
       {toast ? <div className={`toast ${toast.type === 'success' ? 'toast-success' : 'toast-error'}`}>{toast.message}</div> : null}
@@ -429,6 +512,7 @@ function ManagerLeaveManagementPage({
             </div>
 
             <div className="actions-row" style={{ marginTop: 10 }}>
+              {allowEmployeeLeaveAssignment ? <Button onClick={() => setAssignOpen(true)}>{assignmentActionLabel}</Button> : null}
               <Button variant="ghost" onClick={loadLeaves}><RefreshCw size={14} /> Refresh</Button>
               <Button variant="ghost" onClick={exportPdf}><Download size={14} /> Export PDF</Button>
               <Button variant="ghost" onClick={exportExcel}><Download size={14} /> Export Excel</Button>
@@ -597,6 +681,55 @@ function ManagerLeaveManagementPage({
           <div className="modal-actions">
             <Button variant="ghost" onClick={() => setApplyOpen(false)} disabled={submitting}>Cancel</Button>
             <Button onClick={onApplyLeave} disabled={submitting}>{submitting ? 'Submitting...' : 'Submit Leave'}</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={assignOpen} title={assignmentActionLabel} onClose={() => setAssignOpen(false)}>
+        <div className="modal-form company-form-modal">
+          <div className="company-form-section">
+            <div className="company-form-section-head">
+              <h4>Leave Assignment</h4>
+              <p>Select an employee and schedule approved leave.</p>
+            </div>
+            <div className="form-grid company-form-grid">
+              <FilterDropdown
+                label={entityLabel}
+                value={assignForm.employeeId}
+                onChange={(value) => setAssignForm((prev) => ({ ...prev, employeeId: value }))}
+                options={assignEmployeeOptions}
+              />
+              <FilterDropdown
+                label="Leave Type"
+                value={assignForm.leaveType}
+                onChange={(value) => setAssignForm((prev) => ({ ...prev, leaveType: value }))}
+                options={[{ value: 'casual', label: 'Casual' }, { value: 'sick', label: 'Sick' }, { value: 'earned', label: 'Earned' }, { value: 'work-from-home', label: 'Work From Home' }]}
+              />
+              <label className="form-input-wrap">
+                <span>Start Date</span>
+                <input className="form-input" type="date" value={assignForm.startDate} onChange={(e) => setAssignForm((prev) => ({ ...prev, startDate: e.target.value }))} />
+              </label>
+              <label className="form-input-wrap">
+                <span>End Date</span>
+                <input className="form-input" type="date" value={assignForm.endDate} onChange={(e) => setAssignForm((prev) => ({ ...prev, endDate: e.target.value }))} />
+              </label>
+            </div>
+          </div>
+          <div className="company-form-section">
+            <div className="company-form-section-head">
+              <h4>Assignment Reason</h4>
+              <p>Add the reason for payroll, attendance, and audit records.</p>
+            </div>
+            <div className="form-grid company-form-grid">
+              <label className="form-input-wrap" style={{ gridColumn: '1 / -1' }}>
+                <span>Reason</span>
+                <textarea className="form-input" rows={4} value={assignForm.reason} onChange={(e) => setAssignForm((prev) => ({ ...prev, reason: e.target.value }))} />
+              </label>
+            </div>
+          </div>
+          <div className="modal-actions">
+            <Button variant="ghost" onClick={() => setAssignOpen(false)} disabled={submitting}>Cancel</Button>
+            <Button onClick={onAssignLeave} disabled={submitting}>{submitting ? 'Assigning...' : 'Assign Leave'}</Button>
           </div>
         </div>
       </Modal>

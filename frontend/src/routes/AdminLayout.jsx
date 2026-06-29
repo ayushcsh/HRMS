@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import AdminSidebar from '../components/layout/AdminSidebar'
 import AdminNavbar from '../components/layout/AdminNavbar'
 import AdminBreadcrumb from '../components/layout/AdminBreadcrumb'
+import { getCompanyAdminContext } from '../api/companyAdminApi'
 import { companyAdminNavItems } from '../data/companyAdminData'
 import { prefetchCompanyAdminAppChunks, prefetchCompanyAdminPath } from '../utils/routePrefetch'
 
@@ -17,6 +18,7 @@ function AdminLayout() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isMobileOpen, setIsMobileOpen] = useState(false)
   const [isMobile, setIsMobile] = useState(getIsMobileViewport)
+  const [companyContext, setCompanyContext] = useState(null)
   const { pathname } = useLocation()
 
   useEffect(() => {
@@ -61,6 +63,24 @@ function AdminLayout() {
     return () => cancel(handle)
   }, [])
 
+  useEffect(() => {
+    let active = true
+
+    const loadCompanyContext = async () => {
+      try {
+        const response = await getCompanyAdminContext()
+        if (active) setCompanyContext(response?.data?.company || null)
+      } catch (_error) {
+        if (active) setCompanyContext(null)
+      }
+    }
+
+    loadCompanyContext()
+    return () => {
+      active = false
+    }
+  }, [])
+
   const toggleSidebar = () => {
     if (isMobile) {
       setIsMobileOpen((prev) => !prev)
@@ -86,13 +106,14 @@ function AdminLayout() {
         isCollapsed={isSidebarCollapsed}
         isMobileOpen={isMobileOpen}
         isMobile={isMobile}
+        company={companyContext}
         onToggle={toggleSidebar}
         onClose={closeSidebar}
         onPrefetch={prefetchCompanyAdminPath}
       />
       {isMobile && isMobileOpen ? <button className="sidebar-backdrop" aria-label="Close sidebar" onClick={closeSidebar} /> : null}
       <div className="content-shell">
-        <AdminNavbar onMenuToggle={toggleSidebar} />
+        <AdminNavbar onMenuToggle={toggleSidebar} company={companyContext} />
         <AdminBreadcrumb />
         <div className="page-content">
           <Outlet />

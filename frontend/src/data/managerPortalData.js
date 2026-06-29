@@ -1,8 +1,6 @@
 import {
   LayoutDashboard,
   MessageSquareHeart,
-  CircleAlert,
-  ShieldAlert,
   BookOpen,
   CalendarClock,
   CalendarCheck2,
@@ -26,8 +24,6 @@ export const managerNavItems = [
   { key: 'performance-review', label: 'Performance Review', icon: TrendingUp, path: '/manager/performance-review' },
   { key: 'reports', label: 'Reports', icon: BarChart3, path: '/manager/reports' },
   { key: 'help-support', label: 'Help & Support', icon: LifeBuoy, path: '/manager/support' },
-  { key: 'feedback', label: 'Feedback', icon: MessageSquareHeart, path: '/manager/feedback' },
-  { key: 'grievance', label: 'Grievance', icon: CircleAlert, path: '/manager/grievance' },
-  { key: 'complaint-box', label: 'Complaint Box', icon: ShieldAlert, path: '/manager/complaint-box' },
+  { key: 'voice-center', label: 'Voice Center', icon: MessageSquareHeart, path: '/manager/voice' },
   { key: 'settings', label: 'Settings', icon: Settings, path: '/manager/settings' }
 ]

@@ -10,18 +10,39 @@ import FormInput from '../../components/ui/FormInput'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import LoadingSkeleton from '../../components/ui/LoadingSkeleton'
 import EmptyState from '../../components/ui/EmptyState'
+import StatCard from '../../components/ui/StatCard'
 import { fetchCompanies } from '../../api/companyManagementApi'
-import { createPayment, deletePayment, listInvoices, listPayments, listSubscriptions, updatePayment } from '../../api/subscriptionBillingApi'
+import { createPayment, deletePayment, listInvoices, updatePayment } from '../../api/subscriptionBillingApi'
+import { getRevenueAnalyticsSummary, listRevenueAnalytics } from '../../api/revenueAnalyticsApi'
 import { formatDateTime } from '../../utils/dateFormat'
+import { CalendarDays, IndianRupee, ReceiptText, TrendingUp } from 'lucide-react'
 
 const revenueColumns = [
-  { key: 'transactionRef', label: 'Transaction Ref' },
-  { key: 'company', label: 'Company' },
-  { key: 'invoiceNumber', label: 'Invoice #' },
-  { key: 'amount', label: 'Amount' },
+  { key: 'period', label: 'Period' },
+  { key: 'revenue', label: 'Revenue' },
+  { key: 'companies', label: 'Companies' },
+  { key: 'bookedRevenue', label: 'Booked Revenue' },
+  { key: 'transactions', label: 'Paid Txns' },
   { key: 'status', label: 'Status' },
-  { key: 'method', label: 'Method' },
-  { key: 'updatedAt', label: 'Updated' }
+  { key: 'updatedAt', label: 'Last Updated' }
+]
+
+const planRevenueColumns = [
+  { key: 'plan', label: 'Plan' },
+  { key: 'revenue', label: 'Monthly Revenue' },
+  { key: 'companies', label: 'Companies' },
+  { key: 'bookedRevenue', label: 'Booked Revenue' },
+  { key: 'transactions', label: 'Paid Txns' },
+  { key: 'updatedAt', label: 'Last Updated' }
+]
+
+const customerRevenueColumns = [
+  { key: 'company', label: 'Company' },
+  { key: 'plan', label: 'Plan' },
+  { key: 'revenue', label: 'Monthly Revenue' },
+  { key: 'bookedRevenue', label: 'Booked Revenue' },
+  { key: 'transactions', label: 'Paid Txns' },
+  { key: 'updatedAt', label: 'Last Updated' }
 ]
 
 const defaultForm = { company: '', invoice: '', amount: 0, method: 'card', status: 'completed', transactionRef: '', transactionDate: '' }
@@ -49,15 +70,60 @@ const revenueWorkspaceGroups = [
       { label: 'Renewal Rate', path: `${revenueModuleRoot}/renewal-rate` },
       { label: 'Churn Analytics', path: `${revenueModuleRoot}/churn-analytics` }
     ]
+  },
+  {
+    title: 'Breakdowns',
+    path: `${revenueModuleRoot}/revenue-by-plan`,
+    items: [
+      { label: 'Revenue by Plan', path: `${revenueModuleRoot}/revenue-by-plan` },
+      { label: 'Top Paying Customers', path: `${revenueModuleRoot}/top-paying-customers` }
+    ]
   }
 ]
+
+const viewSlugByPage = {
+  [monthlyRevenuePage]: 'monthly-revenue',
+  [annualRevenuePage]: 'annual-revenue',
+  'MRR Analytics': 'mrr-analytics',
+  'ARR Analytics': 'arr-analytics',
+  'Revenue Forecasting': 'revenue-forecasting',
+  'Renewal Rate': 'renewal-rate',
+  'Churn Analytics': 'churn-analytics',
+  [revenueByPlanPage]: 'revenue-by-plan',
+  [topPayingCustomersPage]: 'top-paying-customers'
+}
+
+const getViewSlug = (value) => viewSlugByPage[value || monthlyRevenuePage] || 'monthly-revenue'
+
+const formatCurrency = (value, currency = 'INR') => {
+  try {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 2
+    }).format(Number(value || 0))
+  } catch (_error) {
+    return `${currency} ${Number(value || 0).toFixed(2)}`
+  }
+}
+
+const formatPeriod = (periodKey, periodType) => {
+  const text = String(periodKey || '')
+  if (periodType === 'month' || /^\d{4}-\d{2}$/.test(text)) {
+    const [year, month] = text.split('-').map(Number)
+    return new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' }).format(new Date(year, month - 1, 1))
+  }
+  return text || '-'
+}
+
+const getMetricValue = (item) => Number(item?.metricValue ?? item?.amount ?? 0)
 
 function RevenueAnalyticsModulePage({ page }) {
   const { pathname } = useLocation()
   const [items, setItems] = useState([])
   const [invoices, setInvoices] = useState([])
   const [companies, setCompanies] = useState([])
-  const [subscriptions, setSubscriptions] = useState([])
+  const [summary, setSummary] = useState(null)
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
@@ -80,6 +146,8 @@ function RevenueAnalyticsModulePage({ page }) {
     return foundIndex >= 0 ? foundIndex : 0
   }, [pathname])
   const activeWorkspaceGroup = revenueWorkspaceGroups[activeWorkspaceGroupIndex] || revenueWorkspaceGroups[0]
+  const activePage = page || monthlyRevenuePage
+  const activeView = useMemo(() => getViewSlug(activePage), [activePage])
 
   const notifyError = (message) => setToast({ type: 'error', message })
   const notifySuccess = (message) => setToast({ type: 'success', message })
@@ -87,16 +155,16 @@ function RevenueAnalyticsModulePage({ page }) {
   const load = async () => {
     setLoading(true)
     try {
-      const [paymentRes, invoiceRes, companyRes, subscriptionRes] = await Promise.all([
-        listPayments({ page: 1, limit: 1000, search, status }),
+      const [analyticsRes, summaryRes, invoiceRes, companyRes] = await Promise.all([
+        listRevenueAnalytics({ view: activeView, page: 1, limit: 500, search, status }),
+        getRevenueAnalyticsSummary(),
         listInvoices({ page: 1, limit: 500, search: '' }),
-        fetchCompanies({ page: 1, limit: 500, search: '', status: 'all', plan: 'all' }),
-        listSubscriptions({ page: 1, limit: 500, search: '', status: 'all' })
+        fetchCompanies({ page: 1, limit: 500, search: '', status: 'all', plan: 'all' })
       ])
-      setItems(paymentRes.items || [])
+      setItems(analyticsRes.items || [])
+      setSummary(summaryRes || null)
       setInvoices(invoiceRes.items || [])
       setCompanies(companyRes.items || [])
-      setSubscriptions(subscriptionRes.items || [])
     } catch (error) {
       notifyError(error?.response?.data?.message || 'Failed to load revenue data')
     } finally {
@@ -107,127 +175,90 @@ function RevenueAnalyticsModulePage({ page }) {
   useEffect(() => {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, status])
+  }, [activeView, search, status])
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }))
   }, [page, search, status])
 
-  const enrichedRows = useMemo(
-    () => {
-      const companyNameById = new Map((companies || []).map((c) => [String(c._id || c.id), c.companyName]))
-      const companyPlanById = new Map((companies || []).map((c) => [String(c._id || c.id), c.plan || '-']))
-      const invoiceNoById = new Map((invoices || []).map((i) => [String(i._id || i.id), i.invoiceNumber || i.invoiceNo]))
-      const planByCompanyId = new Map(
-        (subscriptions || []).map((s) => [String(s.company?._id || s.company || ''), s.plan?.name || s.plan || '-'])
-      )
-
-      return items.map((item) => ({
-        id: item._id,
-        transactionRef: item.transactionRef || `TX-${String(item._id || '').slice(-6).toUpperCase()}`,
-        company:
-          item.company?.companyName ||
-          item.companyName ||
-          companyNameById.get(String(item.company || '')) ||
-          item.company ||
-          '-',
-        invoiceNumber:
-          item.invoice?.invoiceNumber ||
-          item.invoiceNumber ||
-          item.invoiceNo ||
-          invoiceNoById.get(String(item.invoice || '')) ||
-          item.invoice ||
-          '-',
-        amountRaw: Number(item.amount || 0),
-        amount: Number(item.amount || 0).toFixed(2),
-        status: item.status || 'pending',
-        method: item.method || '-',
-        transactionDateRaw: item.transactionDate ? new Date(item.transactionDate) : null,
-        updatedAt: item.transactionDate
-          ? formatDateTime(item.transactionDate)
-          : item.updatedAt
-            ? formatDateTime(item.updatedAt)
-            : '-',
-        updatedAtRaw: item.transactionDate ? new Date(item.transactionDate) : item.updatedAt ? new Date(item.updatedAt) : null,
-        plan:
-          item.plan?.name ||
-          planByCompanyId.get(String(item.company?._id || item.company || '')) ||
-          companyPlanById.get(String(item.company?._id || item.company || '')) ||
-          '-'
-      }))
-    },
-    [items, companies, invoices, subscriptions]
+  const analyticsRows = useMemo(
+    () => items.map((item) => {
+      const value = getMetricValue(item)
+      const paymentCount = item.metadata?.paymentCount ?? item.metadata?.currentYearPayments ?? '-'
+      const companyCount = item.metadata?.companyCount ?? item.metadata?.activeCompanies ?? '-'
+      const bookedRevenue = Number(item.metadata?.bookedRevenue ?? 0)
+      return {
+        id: item._id || item.id,
+        company: item.companyName || '-',
+        plan: item.planName || item.metadata?.planName || '-',
+        period: formatPeriod(item.periodKey, item.periodType),
+        periodKey: item.periodKey || '-',
+        revenue: formatCurrency(value, item.currency || 'INR'),
+        revenueValue: value,
+        bookedRevenue: formatCurrency(bookedRevenue, item.currency || 'INR'),
+        companies: companyCount,
+        transactions: paymentCount,
+        status: item.status || 'active',
+        updatedAt: item.sourceUpdatedAt ? formatDateTime(item.sourceUpdatedAt) : item.updatedAt ? formatDateTime(item.updatedAt) : '-'
+      }
+    }),
+    [items]
   )
 
   const viewConfig = useMemo(() => {
-    const now = new Date()
-    const currentMonth = now.getMonth()
-    const currentYear = now.getFullYear()
-    const isPaid = (value) => ['paid', 'completed', 'success'].includes(String(value || '').toLowerCase())
-
-    if ((page || monthlyRevenuePage) === monthlyRevenuePage) {
-      const rows = enrichedRows.filter((row) => row.updatedAtRaw && row.updatedAtRaw.getMonth() === currentMonth && row.updatedAtRaw.getFullYear() === currentYear)
-      return { title: 'Monthly Revenue Records', rows, columns: revenueColumns, showActions: true, allowCreate: true, emptyTitle: 'No monthly revenue records found' }
-    }
-
-    if (page === annualRevenuePage) {
-      const rows = enrichedRows.filter((row) => row.updatedAtRaw && row.updatedAtRaw.getFullYear() === currentYear)
-      return { title: 'Annual Revenue Records', rows, columns: revenueColumns, showActions: true, allowCreate: true, emptyTitle: 'No annual revenue records found' }
-    }
-
-    if (page === revenueByPlanPage) {
-      const grouped = new Map()
-      for (const row of enrichedRows) {
-        if (!row.updatedAtRaw || row.updatedAtRaw.getFullYear() !== currentYear || !isPaid(row.status)) continue
-        const key = String(row.plan || '-')
-        const current = grouped.get(key) || { id: key, plan: key, transactions: 0, revenue: 0 }
-        current.transactions += 1
-        current.revenue += row.amountRaw
-        grouped.set(key, current)
-      }
-      const rows = [...grouped.values()].map((item) => ({ ...item, revenue: item.revenue.toFixed(2) }))
+    if (activePage === monthlyRevenuePage) {
       return {
-        title: 'Revenue By Plan',
-        rows,
-        columns: [{ key: 'plan', label: 'Plan' }, { key: 'transactions', label: 'Transactions' }, { key: 'revenue', label: 'Revenue' }],
+        title: 'Monthly Revenue Calculation',
+        rows: analyticsRows,
+        columns: revenueColumns,
+        showActions: false,
+        allowCreate: true,
+        emptyTitle: 'No monthly revenue calculation found'
+      }
+    }
+
+    if (activePage === annualRevenuePage) {
+      return {
+        title: 'Annual Revenue Calculation',
+        rows: analyticsRows,
+        columns: revenueColumns,
+        showActions: false,
+        allowCreate: true,
+        emptyTitle: 'No annual revenue calculation found'
+      }
+    }
+
+    if (activePage === revenueByPlanPage) {
+      return {
+        title: 'Revenue by Plan',
+        rows: analyticsRows,
+        columns: planRevenueColumns,
         showActions: false,
         allowCreate: false,
-        emptyTitle: 'No revenue-by-plan data found'
+        emptyTitle: 'No plan revenue data found'
       }
     }
 
-    if (page === topPayingCustomersPage) {
-      const grouped = new Map()
-      for (const row of enrichedRows) {
-        if (!isPaid(row.status)) continue
-        const key = String(row.company || '-')
-        const current = grouped.get(key) || { id: key, company: key, transactions: 0, totalPaid: 0, lastPaidAtRaw: null }
-        current.transactions += 1
-        current.totalPaid += row.amountRaw
-        if (row.updatedAtRaw && (!current.lastPaidAtRaw || row.updatedAtRaw > current.lastPaidAtRaw)) current.lastPaidAtRaw = row.updatedAtRaw
-        grouped.set(key, current)
-      }
-      const rows = [...grouped.values()]
-        .sort((a, b) => b.totalPaid - a.totalPaid)
-        .map((item) => ({
-          id: item.id,
-          company: item.company,
-          transactions: item.transactions,
-          totalPaid: item.totalPaid.toFixed(2),
-          lastPaidAt: item.lastPaidAtRaw ? formatDateTime(item.lastPaidAtRaw) : '-'
-        }))
+    if (activePage === topPayingCustomersPage) {
       return {
         title: 'Top Paying Customers',
-        rows,
-        columns: [{ key: 'company', label: 'Company' }, { key: 'transactions', label: 'Transactions' }, { key: 'totalPaid', label: 'Total Paid' }, { key: 'lastPaidAt', label: 'Last Payment' }],
+        rows: analyticsRows,
+        columns: customerRevenueColumns,
         showActions: false,
         allowCreate: false,
-        emptyTitle: 'No top customer data found'
+        emptyTitle: 'No customer revenue data found'
       }
     }
 
-    return { title: `${page || monthlyRevenuePage} Records`, rows: enrichedRows, columns: revenueColumns, showActions: true, allowCreate: true, emptyTitle: 'No revenue records found' }
-  }, [enrichedRows, page])
+    return {
+      title: `${activePage} Records`,
+      rows: analyticsRows,
+      columns: revenueColumns,
+      showActions: false,
+      allowCreate: false,
+      emptyTitle: `No ${activePage.toLowerCase()} data found`
+    }
+  }, [activePage, analyticsRows])
 
   const pagedRows = useMemo(() => {
     const start = (pagination.page - 1) * pagination.limit
@@ -236,6 +267,47 @@ function RevenueAnalyticsModulePage({ page }) {
 
   const totalPages = Math.max(1, Math.ceil(viewConfig.rows.length / pagination.limit))
   const isCrudView = viewConfig.showActions
+
+  const summaryCards = useMemo(() => {
+    const now = new Date()
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const currentYearKey = String(now.getFullYear())
+    const monthly = (summary?.monthlyRevenue || []).find((item) => item.periodKey === currentMonthKey) || null
+    const annual = (summary?.annualRevenue || []).find((item) => item.periodKey === currentYearKey) || null
+    const latestMonthly = (summary?.monthlyRevenue || [])[0] || null
+    const latestAnnual = (summary?.annualRevenue || [])[0] || null
+
+    return [
+      {
+        title: 'This Month',
+        value: formatCurrency(getMetricValue(monthly), monthly?.currency || 'INR'),
+        trend: formatPeriod(currentMonthKey, 'month'),
+        icon: CalendarDays,
+        trendTone: 'info'
+      },
+      {
+        title: 'This Year',
+        value: formatCurrency(getMetricValue(annual), annual?.currency || 'INR'),
+        trend: currentYearKey,
+        icon: TrendingUp,
+        trendTone: 'success'
+      },
+      {
+        title: 'Latest Month',
+        value: formatCurrency(getMetricValue(latestMonthly), latestMonthly?.currency || 'INR'),
+        trend: latestMonthly ? `${formatPeriod(latestMonthly.periodKey, 'month')} revenue` : 'No records yet',
+        icon: IndianRupee,
+        trendTone: 'info'
+      },
+      {
+        title: 'Latest Year',
+        value: formatCurrency(getMetricValue(latestAnnual), latestAnnual?.currency || 'INR'),
+        trend: latestAnnual ? `${latestAnnual.periodKey} revenue` : 'No records yet',
+        icon: ReceiptText,
+        trendTone: 'info'
+      }
+    ]
+  }, [summary])
 
   const openCreate = () => {
     setSelectedId('')
@@ -366,11 +438,24 @@ function RevenueAnalyticsModulePage({ page }) {
 
       {toast.message ? <div className={`toast toast-${toast.type}`}>{toast.message}</div> : null}
 
+      <div className="stats-grid revenue-summary-grid">
+        {summaryCards.map((card) => (
+          <StatCard
+            key={card.title}
+            title={card.title}
+            value={card.value}
+            trend={card.trend}
+            icon={card.icon}
+            trendTone={card.trendTone}
+          />
+        ))}
+      </div>
+
       <div className="panel filters-panel">
         <div className="filters-row">
           <div className="search-wrap">
             <label>Search</label>
-            <SearchBar value={search} onChange={setSearch} placeholder="Search transaction ref, method, invoice..." />
+            <SearchBar value={search} onChange={setSearch} placeholder="Search period, company, plan..." />
           </div>
           <FilterDropdown
             label="Status Filter"
@@ -454,7 +539,14 @@ function RevenueAnalyticsModulePage({ page }) {
             value={form.status}
             onChange={(value) => setForm((p) => ({ ...p, status: value }))}
             disabled={viewOnly}
-            options={[{ value: 'pending', label: 'Pending' }, { value: 'paid', label: 'Paid' }, { value: 'failed', label: 'Failed' }, { value: 'refunded', label: 'Refunded' }]}
+            options={[
+              { value: 'completed', label: 'Completed' },
+              { value: 'paid', label: 'Paid' },
+              { value: 'success', label: 'Success' },
+              { value: 'pending', label: 'Pending' },
+              { value: 'failed', label: 'Failed' },
+              { value: 'refunded', label: 'Refunded' }
+            ]}
           />
         </div>
         {formError ? <div className="field-error" style={{ marginTop: 8 }}>{formError}</div> : null}

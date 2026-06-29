@@ -55,14 +55,16 @@ function HrDashboardPage() {
     { title: 'Total Departments', value: String(data?.totalDepartments ?? 0), trend: 'Configured units', icon: Building2, trendTone: 'info' }
   ]), [data])
 
-  const leaveBalance = data?.leaveBalance || { casual: 8, sick: 6, earned: 10 }
+  const leaveBalance = data?.leaveBalance || { casual: 0, sick: 0, earned: 0 }
   const totalLeaveDays = Number(leaveBalance?.casual || 0) + Number(leaveBalance?.sick || 0) + Number(leaveBalance?.earned || 0)
   const primaryAttendance = data?.todayAttendancePreview?.[0] || {}
+  const displayName = data?.profile?.name || 'there'
+  const displayMonth = data?.currentMonthLabel || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
   const myStats = [
     {
       title: 'Attendance',
       value: String(primaryAttendance?.status || 'present').toUpperCase(),
-      trend: `Checked in at ${primaryAttendance?.checkIn || '11:21 pm'}`,
+      trend: `Checked in at ${primaryAttendance?.checkIn || '-'}`,
       icon: CalendarCheck2,
       trendTone: primaryAttendance?.status === 'present' ? 'success' : 'warning'
     },
@@ -102,23 +104,13 @@ function HrDashboardPage() {
         title: item.action || 'Announcement',
         message: item.message || '-'
       }))
-    : [{ id: 'ann-01', title: 'Townhall Friday', message: 'Monthly townhall at 5 PM.' }]
+    : []
   const myHolidays = Array.isArray(data?.upcomingHolidays) && data.upcomingHolidays.length
     ? data.upcomingHolidays
-    : [
-        { name: 'Independence Day', date: `${new Date().getFullYear()}-08-15` },
-        { name: 'Gandhi Jayanti', date: `${new Date().getFullYear()}-10-02` }
-      ]
+    : []
   const attendanceTrendData = Array.isArray(data?.attendanceTrend) && data.attendanceTrend.length
     ? data.attendanceTrend
-    : [
-        { day: 'Mon', present: 82, absent: 8 },
-        { day: 'Tue', present: 86, absent: 7 },
-        { day: 'Wed', present: 88, absent: 6 },
-        { day: 'Thu', present: 84, absent: 9 },
-        { day: 'Fri', present: 90, absent: 5 },
-        { day: 'Sat', present: 75, absent: 4 }
-      ]
+    : []
   const attendanceSummary = useMemo(() => {
     const present = attendanceTrendData.reduce((sum, row) => sum + Number(row.present || 0), 0)
     const absent = attendanceTrendData.reduce((sum, row) => sum + Number(row.absent || 0), 0)
@@ -132,23 +124,10 @@ function HrDashboardPage() {
   ]
   const departmentStrengthData = Array.isArray(data?.departmentStrength) && data.departmentStrength.length
     ? data.departmentStrength
-    : [
-        { department: 'Engineering', count: 34 },
-        { department: 'Sales', count: 22 },
-        { department: 'HR', count: 8 },
-        { department: 'Finance', count: 12 },
-        { department: 'Support', count: 18 }
-      ]
+    : []
   const payrollTrendData = Array.isArray(data?.payrollTrend) && data.payrollTrend.length
     ? data.payrollTrend
-    : [
-        { month: 'Jan', payroll: 4.2 },
-        { month: 'Feb', payroll: 4.4 },
-        { month: 'Mar', payroll: 4.6 },
-        { month: 'Apr', payroll: 4.5 },
-        { month: 'May', payroll: 4.8 },
-        { month: 'Jun', payroll: 5.0 }
-      ]
+    : []
 
   return (
     <section className={`section-layout dashboard-premium ${isMyDashboard ? 'manager-my-dashboard employee-orbit-v2' : 'hr-employee-dashboard-compact'}`}>
@@ -184,7 +163,7 @@ function HrDashboardPage() {
         <>
           <div className="panel orbit-hello">
             <div>
-              <h2>{getGreeting()}, John!</h2>
+              <h2>{getGreeting()}, {displayName}!</h2>
               <p>Here's what's happening with your work today.</p>
             </div>
           </div>
@@ -197,7 +176,7 @@ function HrDashboardPage() {
             <article className="panel orbit-attendance-card">
               <div className="panel-head">
                 <h3>This Month Attendance</h3>
-                <span className="badge badge-info">May 2024</span>
+                <span className="badge badge-info">{displayMonth}</span>
               </div>
               <div className="orbit-calendar">
                 {calendarRows.map((row, ridx) => row.map((cell, cidx) => (
@@ -230,20 +209,20 @@ function HrDashboardPage() {
                 <h3>Recent Announcements</h3>
                 <Button variant="ghost">View All</Button>
               </div>
-              <ul className="list">
+              {myAnnouncements.length ? <ul className="list">
                 {myAnnouncements.map((item) => (
                   <li key={item.id}><strong>{item.title}</strong><br />{item.message}</li>
                 ))}
-              </ul>
+              </ul> : <EmptyState title="No announcements" description="Updates from HR/Admin appear here." />}
             </article>
 
             <article className="panel orbit-holidays-card">
               <div className="panel-head"><h3>Upcoming Holidays</h3></div>
-              <ul className="list">
+              {myHolidays.length ? <ul className="list">
                 {myHolidays.slice(0, 3).map((holiday) => (
                   <li key={`${holiday.name}-${holiday.date}`}><strong>{holiday.name}</strong><br />{holiday.date}</li>
                 ))}
-              </ul>
+              </ul> : <EmptyState title="No holidays" description="Upcoming holidays appear here." />}
             </article>
           </div>
         </>
@@ -266,7 +245,7 @@ function HrDashboardPage() {
                 <span className="company-chart-badge">{attendanceSummary.rate}% average attendance</span>
               </div>
               <div className="company-chart-canvas company-chart-canvas--wide">
-                <ResponsiveContainer width="100%" height="100%" minWidth={240} minHeight={240}>
+                {attendanceTrendData.length ? <ResponsiveContainer width="100%" height="100%" minWidth={240} minHeight={240}>
                   <AreaChart data={attendanceTrendData}>
                     <defs>
                       <linearGradient id="hrAttendancePresent" x1="0" y1="0" x2="0" y2="1">
@@ -285,7 +264,7 @@ function HrDashboardPage() {
                     <Area type="monotone" dataKey="present" name="Present" stroke="#10b981" fill="url(#hrAttendancePresent)" strokeWidth={3} />
                     <Area type="monotone" dataKey="absent" name="Absent" stroke="#ef4444" fill="url(#hrAttendanceAbsent)" strokeWidth={2.4} />
                   </AreaChart>
-                </ResponsiveContainer>
+                </ResponsiveContainer> : <EmptyState title="No attendance data" description="Attendance trends appear once records are marked." />}
               </div>
               <div className="company-chart-metrics">
                 <div className="company-chart-metric">
@@ -322,7 +301,7 @@ function HrDashboardPage() {
             <article className="panel">
               <div className="panel-head"><h3>Department Strength</h3></div>
               <div style={{ height: 260 }}>
-                <ResponsiveContainer width="100%" height="100%">
+                {departmentStrengthData.length ? <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={departmentStrengthData}>
                     <CartesianGrid stroke="rgba(148,163,184,0.24)" strokeDasharray="4 4" />
                     <XAxis dataKey="department" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -330,14 +309,14 @@ function HrDashboardPage() {
                     <Tooltip contentStyle={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12 }} />
                     <Bar dataKey="count" radius={[8, 8, 0, 0]} fill="#6366f1" />
                   </BarChart>
-                </ResponsiveContainer>
+                </ResponsiveContainer> : <EmptyState title="No department data" description="Department strength appears once employees are assigned." />}
               </div>
             </article>
 
             <article className="panel">
               <div className="panel-head"><h3>Payroll Trend (Lakh)</h3></div>
               <div style={{ height: 260 }}>
-                <ResponsiveContainer width="100%" height="100%">
+                {payrollTrendData.length ? <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={payrollTrendData}>
                     <defs>
                       <linearGradient id="hrPayrollFill" x1="0" y1="0" x2="0" y2="1">
@@ -351,7 +330,7 @@ function HrDashboardPage() {
                     <Tooltip contentStyle={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12 }} />
                     <Area type="monotone" dataKey="payroll" stroke="#8b5cf6" fill="url(#hrPayrollFill)" strokeWidth={3} />
                   </AreaChart>
-                </ResponsiveContainer>
+                </ResponsiveContainer> : <EmptyState title="No payroll data" description="Payroll trends appear once salary records are generated." />}
               </div>
             </article>
           </div>

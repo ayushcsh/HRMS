@@ -87,6 +87,7 @@ function ManagerAttendancePage({
 
   const [date, setDate] = useState(toLocalDateInput(new Date()))
   const [month, setMonth] = useState(toLocalMonthInput(new Date()))
+  const [department, setDepartment] = useState('all')
   const [employeeId, setEmployeeId] = useState(employeeIdFromQuery)
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
@@ -209,15 +210,15 @@ function ManagerAttendancePage({
     try {
       if (activeTab === 'Daily Attendance') {
         const [todayData, data] = await Promise.all([
-          getManagerAttendanceToday({ employeeId, status }),
-          getManagerAttendance({ date, employeeId, status })
+          getManagerAttendanceToday({ employeeId, status, departmentId: department }),
+          getManagerAttendance({ date, employeeId, status, departmentId: department })
         ])
         setCards(todayData?.cards || { presentToday: 0, absentToday: 0, lateToday: 0, halfDayToday: 0 })
         setAttendanceRows(data?.data || [])
       }
 
       if (activeTab === 'Monthly Attendance') {
-        const data = await getManagerAttendance({ month, employeeId, status })
+        const data = await getManagerAttendance({ month, employeeId, status, departmentId: department })
         setAttendanceRows(data?.data || [])
       }
 
@@ -225,18 +226,18 @@ function ManagerAttendancePage({
         if (!employeeId || employeeId === 'all') {
           setEmployeeDetailsRows([])
         } else {
-          const data = await getManagerEmployeeAttendance(employeeId, { month, status })
+          const data = await getManagerEmployeeAttendance(employeeId, { month, status, departmentId: department })
           setEmployeeDetailsRows(data?.data || [])
         }
       }
 
       if (activeTab === 'Attendance Alerts') {
-        const data = await getManagerAttendanceAlerts({ month })
+        const data = await getManagerAttendanceAlerts({ month, departmentId: department })
         setAlertRows(data?.data || [])
       }
 
       if (activeTab === 'Attendance Reports') {
-        const data = await getManagerAttendanceReports({ month })
+        const data = await getManagerAttendanceReports({ month, departmentId: department })
         setReportRows(data?.data?.employee || [])
       }
     } catch (err) {
@@ -262,7 +263,7 @@ function ManagerAttendancePage({
 
   useEffect(() => {
     loadData()
-  }, [activeTab, employeeId, status, date, month])
+  }, [activeTab, employeeId, department, status, date, month])
 
   const filteredAttendanceRows = useMemo(() => {
     const source = activeTab === 'Employee Attendance Details' ? employeeDetailsRows : attendanceRows
@@ -270,10 +271,12 @@ function ManagerAttendancePage({
     return source.filter((row) => {
       const rowEmployeeId = String(row.employeeId || row.id || row._id || '')
       const rowStatus = String(row.status || '').toLowerCase()
+      const rowDepartment = String(row.departmentId || row.department || row.departmentName || '').toLowerCase()
       const rowDate = String(row.date || '').slice(0, 10)
       const rowMonth = String(row.date || '').slice(0, 7)
 
       if (employeeId !== 'all' && rowEmployeeId !== String(employeeId)) return false
+      if (department !== 'all' && rowDepartment !== String(department).toLowerCase()) return false
       if (status !== 'all' && rowStatus !== String(status).toLowerCase()) return false
 
       if (activeTab === 'Daily Attendance' && date && rowDate && rowDate !== date) return false
@@ -284,9 +287,10 @@ function ManagerAttendancePage({
         String(row.employeeName || '').toLowerCase().includes(needle)
         || rowStatus.includes(needle)
         || rowEmployeeId.toLowerCase().includes(needle)
+        || rowDepartment.includes(needle)
       )
     })
-  }, [activeTab, attendanceRows, employeeDetailsRows, search, employeeId, status, date, month])
+  }, [activeTab, attendanceRows, employeeDetailsRows, search, employeeId, department, status, date, month])
 
   const filteredAlertRows = useMemo(() => {
     const needle = search.trim().toLowerCase()
@@ -309,6 +313,7 @@ function ManagerAttendancePage({
   const onReset = () => {
     setDate(toLocalDateInput(new Date()))
     setMonth(toLocalMonthInput(new Date()))
+    setDepartment('all')
     setEmployeeId('all')
     setStatus('all')
     setSearch('')
@@ -465,10 +470,21 @@ function ManagerAttendancePage({
     { value: 'all', label: 'All Team Members' },
     ...teamEmployees.map((item) => ({ value: String(item.employeeId || item.id || item._id), label: item.name || 'Team Member' }))
   ]
+  const departmentOptions = [
+    { value: 'all', label: 'All Departments' },
+    ...Array.from(new Map(teamEmployees
+      .map((item) => {
+        const value = String(item.departmentId || item.department || item.departmentName || '').trim()
+        const label = String(item.departmentName || item.department || value || '').trim()
+        return value ? [value, label || value] : null
+      })
+      .filter(Boolean))).map(([value, label]) => ({ value, label }))
+  ]
   const statusOptions = [{ value: 'all', label: 'All Status' }, { value: 'present', label: 'Present' }, { value: 'absent', label: 'Absent' }, { value: 'late', label: 'Late' }, { value: 'half-day', label: 'Half Day' }]
 
   const displayRows = filteredAttendanceRows.map((row) => ({
     ...row,
+    department: row.departmentName || row.department || row.departmentId || '-',
     date: formatDate(row.date),
     checkIn: formatTime(row.checkIn),
     checkOut: formatTime(row.checkOut),
@@ -612,6 +628,7 @@ function ManagerAttendancePage({
               </div>
               {activeTab === 'Daily Attendance' ? <FormDate label="Date" value={date} onChange={setDate} /> : null}
               {activeTab !== 'Daily Attendance' ? <FormMonth label="Month" value={month} onChange={setMonth} /> : null}
+              <FilterDropdown label="Department" value={department} onChange={setDepartment} options={departmentOptions} />
               <FilterDropdown label="Team Member" value={employeeId} onChange={setEmployeeId} options={employeeOptions} />
               <FilterDropdown label="Status" value={status} onChange={setStatus} options={statusOptions} />
             </div>
@@ -675,6 +692,7 @@ function ManagerAttendancePage({
                   <DataTable
                     columns={[
                       { key: 'employeeName', label: 'Team Member' },
+                      { key: 'department', label: 'Department' },
                       { key: 'date', label: 'Date' },
                       { key: 'checkIn', label: 'Check-in time' },
                       { key: 'checkOut', label: 'Check-out time' },

@@ -1,14 +1,13 @@
 import {
   LayoutDashboard,
   Users,
+  UserCog,
   CalendarCheck2,
   CalendarClock,
   Wallet,
   Building2,
   BriefcaseBusiness,
   TrendingUp,
-  MessageSquareWarning,
-  Inbox,
   MessageSquareText,
   Bell,
   ShieldCheck,
@@ -20,6 +19,8 @@ import {
 export const hrNavItems = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/hr/dashboard' },
   { key: 'profile', label: 'Profile', icon: UserRound, path: '/hr/profile' },
+  { key: 'employee', label: 'Employee Management', icon: Users, path: '/hr/employees' },
+  { key: 'manager', label: 'Manager Management', icon: UserCog, path: '/hr/managers' },
   { key: 'attendance', label: 'Attendance', icon: CalendarCheck2, path: '/hr/attendance' },
   { key: 'leave', label: 'Leave', icon: CalendarClock, path: '/hr/leave' },
   { key: 'payroll', label: 'Payroll', icon: Wallet, path: '/hr/payroll' },
@@ -28,10 +29,8 @@ export const hrNavItems = [
   { key: 'department', label: 'Department', icon: Building2, path: '/hr/department' },
   { key: 'recruitment', label: 'Recruitment', icon: BriefcaseBusiness, path: '/hr/recruitment' },
   { key: 'performance', label: 'Performance', icon: TrendingUp, path: '/hr/performance' },
-  { key: 'report', label: 'Report', icon: BarChart3, path: '/hr/report' },
-  { key: 'feedback', label: 'Feedback', icon: MessageSquareText, path: '/hr/feedback' },
-  { key: 'grievance', label: 'Grievance', icon: MessageSquareWarning, path: '/hr/grievance' },
-  { key: 'complaint-box', label: 'Complaint Box', icon: Inbox, path: '/hr/complaint-box' },
+  { key: 'report', label: 'Reports', icon: BarChart3, path: '/hr/reports' },
+  { key: 'voice-center', label: 'Voice Center', icon: MessageSquareText, path: '/hr/voice' },
   { key: 'settings', label: 'HR Settings', icon: Settings, path: '/hr/settings' }
 ]
 
@@ -42,9 +41,14 @@ export const hrModuleConfig = {
     submodules: ['Executive Overview', 'Workforce Snapshot', 'Today Attendance Summary', 'Leave Summary', 'Payroll Cycle Status', 'Pending Approvals', 'Recent Activity']
   },
   employee: {
-    title: 'Employee',
+    title: 'Employee Management',
     description: 'Employee lifecycle and profile operations.',
     submodules: ['Employee Directory', 'Add Employee', 'Employee Profile (360)', 'Onboarding Checklist', 'Offboarding/Exit', 'Employment History', 'Bank & Tax Details', 'Bulk Import/Export']
+  },
+  manager: {
+    title: 'Manager Management',
+    description: 'Manager records, department mapping, and team assignment.',
+    submodules: ['Manager Directory', 'Add Manager', 'Manager Profile', 'Team Assignment', 'Department Mapping', 'Manager Status', 'Login Access', 'Manager Reports']
   },
   attendance: {
     title: 'Attendance',
@@ -77,7 +81,7 @@ export const hrModuleConfig = {
     submodules: ['Review Cycle Setup', 'Goal/KRA Assignment', 'Self & Manager Assessment', '360 Feedback', 'Calibration', 'Rating Finalization', 'PIP Management', 'Performance Reports']
   },
   report: {
-    title: 'Report',
+    title: 'Reports',
     description: 'HR operational and compliance reports.',
     submodules: ['Report Builder', 'Saved Templates', 'Scheduled Reports', 'Attendance Reports', 'Leave Reports', 'Payroll Reports', 'Compliance Reports', 'Export Center']
   },

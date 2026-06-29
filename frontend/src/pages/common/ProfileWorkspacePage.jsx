@@ -140,7 +140,7 @@ const mergeDeep = (base, patch) => {
 const buildDefaultProfile = (roleKey, user = {}) => {
   const config = getRoleConfig(roleKey)
   const displayName = String(user.name || '').trim() || config.fallbackName
-  const email = String(user.email || '').trim() || `${roleKey.replace(/_/g, '.') }@demo.com`
+  const email = String(user.email || '').trim()
   const baseProfile = {
     id: user.id || `${roleKey}-profile`,
     name: displayName,
@@ -158,7 +158,7 @@ const buildDefaultProfile = (roleKey, user = {}) => {
     assignedTeam: user.assignedTeam || config.assignedTeam,
     permissions: user.permissions || config.permissions,
     teamName: user.teamName || config.assignedTeam,
-    password: user.password || 'demo123',
+    password: user.password || '',
     activitySummary: { ...(config.activitySummary || {}) },
     bankDetails: {
       bankName: config.bankDetails?.bankName || 'HDFC Bank',

@@ -8,7 +8,18 @@ const statusClassByValue = {
   Implemented: 'feedback-badge feedback-badge-implemented'
 }
 
-function FeedbackTable({ rows = [], loading = false, onView, onEdit, onWithdraw, onDelete }) {
+function FeedbackTable({
+  rows = [],
+  loading = false,
+  onView,
+  onEdit,
+  onWithdraw,
+  onDelete,
+  canEdit = true,
+  canWithdraw = false,
+  canDelete = false,
+  canEditRow
+}) {
   const [sortKey, setSortKey] = useState('dateSubmitted')
   const [sortDirection, setSortDirection] = useState('desc')
   const [page, setPage] = useState(1)
@@ -52,6 +63,7 @@ function FeedbackTable({ rows = [], loading = false, onView, onEdit, onWithdraw,
           <tr>
             <th><button className="table-sort-btn" type="button" onClick={() => handleSort('feedbackNo')}><span>Feedback No.</span></button></th>
             <th><button className="table-sort-btn" type="button" onClick={() => handleSort('dateSubmitted')}><span>Date Submitted</span></button></th>
+            <th><button className="table-sort-btn" type="button" onClick={() => handleSort('employeeName')}><span>Person</span></button></th>
             <th><button className="table-sort-btn" type="button" onClick={() => handleSort('feedbackCategory')}><span>Category</span></button></th>
             <th><button className="table-sort-btn" type="button" onClick={() => handleSort('feedbackType')}><span>Type</span></button></th>
             <th><button className="table-sort-btn" type="button" onClick={() => handleSort('status')}><span>Status</span></button></th>
@@ -66,6 +78,7 @@ function FeedbackTable({ rows = [], loading = false, onView, onEdit, onWithdraw,
               <tr key={row.id}>
                 <td>{row.feedbackNo}</td>
                 <td>{row.dateSubmitted}</td>
+                <td>{row.employeeName || row.submitterName || '-'}</td>
                 <td>{row.feedbackCategory}</td>
                 <td>{row.feedbackType}</td>
                 <td><span className={statusClassByValue[row.status] || 'feedback-badge feedback-badge-pending'}>{row.status}</span></td>
@@ -73,9 +86,9 @@ function FeedbackTable({ rows = [], loading = false, onView, onEdit, onWithdraw,
                 <td>
                   <div className="table-actions">
                     <button className="text-btn action-view" onClick={() => onView?.(row)}>View</button>
-                    {canManage ? <button className="text-btn action-edit" onClick={() => onEdit?.(row)}>Edit</button> : null}
-                    {canManage ? <button className="text-btn action-toggle" onClick={() => onWithdraw?.(row)}>Withdraw</button> : null}
-                    {canManage ? <button className="text-btn action-delete" onClick={() => onDelete?.(row)}>Delete</button> : null}
+                    {canEdit && canManage && (!canEditRow || canEditRow(row)) ? <button className="text-btn action-edit" onClick={() => onEdit?.(row)}>Edit</button> : null}
+                    {canWithdraw && canManage ? <button className="text-btn action-toggle" onClick={() => onWithdraw?.(row)}>Withdraw</button> : null}
+                    {canDelete && canManage ? <button className="text-btn action-delete" onClick={() => onDelete?.(row)}>Delete</button> : null}
                   </div>
                 </td>
               </tr>

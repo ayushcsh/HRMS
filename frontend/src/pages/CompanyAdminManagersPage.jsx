@@ -9,9 +9,18 @@ import Modal from '../components/ui/Modal'
 import FormInput from '../components/ui/FormInput'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import EmptyState from '../components/ui/EmptyState'
-
-const STORAGE_KEY = 'company_admin_managers_v2'
+import {
+  assignManagerEmployees as assignManagerEmployeesApi,
+  createManager as createManagerApi,
+  deleteManager as deleteManagerApi,
+  getEmployees as getEmployeesApi,
+  getManagers as getManagersApi,
+  updateManager as updateManagerApi,
+  updateManagerStatus as updateManagerStatusApi
+} from '../api/adminManagerApi'
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const FORM_DRAFT_KEY = 'company_admin_manager_form_draft_v1'
+const STORAGE_KEY = 'company_admin_managers_v2'
 
 const DEPARTMENTS = [
   { id: 'eng', name: 'Engineering' },
@@ -89,7 +98,104 @@ const initialForm = {
   employeeCode: '',
   designation: '',
   departmentId: '',
+  salaryAmount: '',
+  salaryCurrency: 'INR',
+  salaryFrequency: 'monthly',
+  salaryEffectiveFrom: '',
   status: 'active'
+}
+
+const normalizeManagerRow = (item = {}) => {
+  const email = String(item.email || item.loginEmail || '').trim().toLowerCase()
+  const name = String(item.name || item.managerName || '').trim()
+  const id = String(item.id || item._id || item.employeeCode || item.loginEmail || email || name || '').trim()
+
+  return {
+    ...item,
+    id,
+    _id: String(item._id || id),
+    userId: String(item.userId || '').trim(),
+    companyId: String(item.companyId || '').trim(),
+    companyName: String(item.companyName || '').trim(),
+    name,
+    email,
+    loginEmail: String(item.loginEmail || item.email || '').trim().toLowerCase(),
+    phone: String(item.phone || '').trim(),
+    employeeCode: String(item.employeeCode || item.managerCode || '').trim().toUpperCase(),
+    designation: String(item.designation || '').trim(),
+    departmentId: String(item.departmentId || item.department || '').trim(),
+    departmentName: String(item.departmentName || item.department || '').trim(),
+    status: String(item.status || 'active').trim().toLowerCase(),
+    joiningDate: String(item.joiningDate || '').slice(0, 10),
+    salaryAmount: String(item.salaryAmount || item.monthlySalary || '').trim(),
+    monthlySalary: String(item.monthlySalary || item.salaryAmount || '').trim(),
+    salaryCurrency: String(item.salaryCurrency || 'INR').trim().toUpperCase(),
+    salaryFrequency: String(item.salaryFrequency || 'monthly').trim().toLowerCase(),
+    salaryEffectiveFrom: String(item.salaryEffectiveFrom || '').slice(0, 10),
+    assignedEmployeeIds: Array.isArray(item.assignedEmployeeIds) ? item.assignedEmployeeIds.map((value) => String(value).trim()).filter(Boolean) : [],
+    createdAt: item.createdAt || null,
+    updatedAt: item.updatedAt || null
+  }
+}
+
+const readManagerCache = () => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (!saved) return []
+    const parsed = JSON.parse(saved)
+    if (!Array.isArray(parsed)) return []
+    return parsed.map((item) => normalizeManagerRow(item)).filter((item) => item.id && item.name)
+  } catch (_error) {
+    return []
+  }
+}
+
+const mergeManagers = (primary = [], secondary = []) => {
+  const merged = new Map()
+  for (const item of [...primary, ...secondary]) {
+    const row = normalizeManagerRow(item)
+    const key = String(row.id || row.employeeCode || row.loginEmail || row.email).trim().toUpperCase()
+    if (!key) continue
+    merged.set(key, row)
+  }
+  return [...merged.values()]
+}
+
+const getDraftKey = (selectedId) => (selectedId ? `edit:${selectedId}` : 'add')
+
+const sanitizeDraftForm = (value = {}) => ({
+  ...initialForm,
+  ...value
+})
+
+const readFormDraft = (draftKey) => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(FORM_DRAFT_KEY) || '{}')
+    if (stored?.draftKey !== draftKey) return null
+    return sanitizeDraftForm(stored.form)
+  } catch (_error) {
+    return null
+  }
+}
+
+const writeFormDraft = (draftKey, form) => {
+  try {
+    localStorage.setItem(FORM_DRAFT_KEY, JSON.stringify({
+      draftKey,
+      form: sanitizeDraftForm(form),
+      savedAt: new Date().toISOString()
+    }))
+  } catch (_error) {
+    // Ignore storage failures so the manager form still works in restricted browsers.
+  }
+}
+
+const clearFormDraft = () => {
+  try {
+    localStorage.removeItem(FORM_DRAFT_KEY)
+  } catch (_error) {
+    // Ignore storage cleanup failures.
+  }
 }
 
 const formatDateTime = (value) => {
@@ -105,8 +211,9 @@ const formatDateTime = (value) => {
   })
 }
 
-function CompanyAdminManagersPage() {
+function CompanyAdminManagersPage({ title = 'Managers', breadcrumb = ['Company Admin', 'Managers'] }) {
   const [rows, setRows] = useState([])
+  const [employees, setEmployees] = useState([])
   const [loading, setLoading] = useState(true)
 
   const [searchDraft, setSearchDraft] = useState('')
@@ -128,22 +235,84 @@ function CompanyAdminManagersPage() {
   const [assignedEmployeeIds, setAssignedEmployeeIds] = useState([])
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed)) {
-          setRows(parsed)
-          setLoading(false)
-          return
-        }
-      }
-    } catch (_err) {
-      // If storage parse fails, fallback to seed.
+    let cancelled = false
+
+    const departmentNameMap = Object.fromEntries(DEPARTMENTS.map((dept) => [dept.id, dept.name]))
+
+    const buildManagerPayload = (source = {}) => ({
+      name: String(source.name || '').trim(),
+      email: String(source.email || source.loginEmail || '').trim().toLowerCase(),
+      loginEmail: String(source.loginEmail || source.email || '').trim().toLowerCase(),
+      phone: String(source.phone || '').trim(),
+      employeeCode: String(source.employeeCode || source.managerCode || '').trim().toUpperCase(),
+      designation: String(source.designation || '').trim(),
+      departmentId: String(source.departmentId || source.department || '').trim(),
+      departmentName: String(source.departmentName || departmentNameMap[String(source.departmentId || source.department || '').trim()] || '').trim(),
+      status: String(source.status || 'active').trim().toLowerCase(),
+      joiningDate: String(source.joiningDate || '').trim(),
+      salaryAmount: Number(source.salaryAmount || source.monthlySalary || 0),
+      monthlySalary: Number(source.salaryAmount || source.monthlySalary || 0),
+      salaryCurrency: String(source.salaryCurrency || 'INR').trim().toUpperCase(),
+      salaryFrequency: String(source.salaryFrequency || 'monthly').trim().toLowerCase(),
+      salaryEffectiveFrom: String(source.salaryEffectiveFrom || '').trim(),
+      assignedEmployeeIds: Array.isArray(source.assignedEmployeeIds) ? source.assignedEmployeeIds : [],
+      source: 'company-admin-cache'
+    })
+
+    const seedBackendFromCache = async (serverRows = [], cachedRows = []) => {
+      const serverKeys = new Set(
+        serverRows
+          .map((item) => String(item.id || item._id || item.employeeCode || item.loginEmail || item.email || '').trim().toUpperCase())
+          .filter(Boolean)
+      )
+      const missing = cachedRows.filter((item) => {
+        const key = String(item.id || item._id || item.employeeCode || item.loginEmail || item.email || '').trim().toUpperCase()
+        return key && !serverKeys.has(key)
+      })
+
+      if (missing.length === 0) return
+
+      await Promise.all(missing.map((item) => createManagerApi(buildManagerPayload(item)).catch(() => null)))
     }
 
-    setRows(seedManagers)
-    setLoading(false)
+    const loadData = async () => {
+      setLoading(true)
+      try {
+        const [managerRes, employeeRes, cachedRows] = await Promise.all([
+          getManagersApi({ limit: 1000, status: 'all' }).catch(() => null),
+          getEmployeesApi({ limit: 1000, status: 'all' }).catch(() => null),
+          Promise.resolve(readManagerCache())
+        ])
+        if (cancelled) return
+        const serverRows = Array.isArray(managerRes?.items) ? managerRes.items : Array.isArray(managerRes?.data) ? managerRes.data : []
+        const serverEmployees = Array.isArray(employeeRes?.items) ? employeeRes.items : Array.isArray(employeeRes?.data) ? employeeRes.data : []
+        const fallbackRows = serverRows.length > 0
+          ? serverRows
+          : (cachedRows.length > 0 ? cachedRows : seedManagers.map((item) => normalizeManagerRow(item)))
+        const mergedRows = mergeManagers(serverRows, cachedRows)
+
+        setRows(mergedRows.length > 0 ? mergedRows : fallbackRows)
+        setEmployees(serverEmployees.length > 0 ? serverEmployees : EMPLOYEES)
+
+        if (cachedRows.length > 0) {
+          await seedBackendFromCache(serverRows, cachedRows)
+        } else if (serverRows.length === 0) {
+          await seedBackendFromCache([], seedManagers.map((item) => normalizeManagerRow(item)))
+        }
+      } catch (_err) {
+        if (cancelled) return
+        const cachedRows = readManagerCache()
+        setRows(cachedRows.length > 0 ? cachedRows : seedManagers.map((item) => normalizeManagerRow(item)))
+        setEmployees(EMPLOYEES)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadData()
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => {
@@ -156,6 +325,11 @@ function CompanyAdminManagersPage() {
     const timer = setTimeout(() => setToast(null), 2400)
     return () => clearTimeout(timer)
   }, [toast])
+
+  useEffect(() => {
+    if (!formOpen) return
+    writeFormDraft(getDraftKey(selected?.id), form)
+  }, [form, formOpen, selected?.id])
 
   const departmentMap = useMemo(() => Object.fromEntries(DEPARTMENTS.map((dept) => [dept.id, dept.name])), [])
 
@@ -171,14 +345,15 @@ function CompanyAdminManagersPage() {
 
   const openAdd = () => {
     setSelected(null)
-    setForm(initialForm)
+    setForm(readFormDraft('add') || initialForm)
     setFormErrors({})
     setFormOpen(true)
   }
 
   const openEdit = (row) => {
     setSelected(row)
-    setForm({
+    const draftKey = getDraftKey(row.id)
+    const baseForm = {
       name: row.name,
       email: row.email,
       loginEmail: row.loginEmail || '',
@@ -188,8 +363,13 @@ function CompanyAdminManagersPage() {
       employeeCode: row.employeeCode || '',
       designation: row.designation || '',
       departmentId: row.departmentId,
+      salaryAmount: row.salaryAmount || row.monthlySalary || '',
+      salaryCurrency: row.salaryCurrency || 'INR',
+      salaryFrequency: row.salaryFrequency || 'monthly',
+      salaryEffectiveFrom: row.salaryEffectiveFrom || '',
       status: row.status
-    })
+    }
+    setForm(readFormDraft(draftKey) || baseForm)
     setFormErrors({})
     setFormOpen(true)
   }
@@ -214,105 +394,113 @@ function CompanyAdminManagersPage() {
     if (!form.loginEmail.trim()) next.loginEmail = 'Login email is required'
     else if (!EMAIL_REGEX.test(form.loginEmail.trim())) next.loginEmail = 'Enter a valid login email'
 
-    if (!form.phone.trim()) next.phone = 'Phone is required'
-    if (!form.employeeCode.trim()) next.employeeCode = 'Employee code is required'
-    if (!form.designation.trim()) next.designation = 'Designation is required'
-    if (!form.departmentId) next.departmentId = 'Department is required'
     if (!selected && !form.password.trim()) next.password = 'Password is required for new manager'
-    if (!selected && form.password.trim().length < 8) next.password = 'Password must be at least 8 characters'
-    if (!selected && form.password !== form.confirmPassword) next.confirmPassword = 'Passwords do not match'
+    if (form.password.trim() && form.password.trim().length < 8) next.password = 'Password must be at least 8 characters'
+    if ((form.password || form.confirmPassword) && form.password !== form.confirmPassword) next.confirmPassword = 'Passwords do not match'
 
     const duplicateEmail = rows.some((item) => item.email.toLowerCase() === form.email.trim().toLowerCase() && item.id !== selected?.id)
     if (duplicateEmail) next.email = 'This email is already assigned to another manager'
     const duplicateLoginEmail = rows.some((item) => (item.loginEmail || '').toLowerCase() === form.loginEmail.trim().toLowerCase() && item.id !== selected?.id)
     if (duplicateLoginEmail) next.loginEmail = 'This login email is already assigned'
 
-    const duplicatePhone = rows.some((item) => item.phone === form.phone.trim() && item.id !== selected?.id)
-    if (duplicatePhone) next.phone = 'This phone number is already assigned to another manager'
-    const duplicateCode = rows.some((item) => (item.employeeCode || '').toLowerCase() === form.employeeCode.trim().toLowerCase() && item.id !== selected?.id)
-    if (duplicateCode) next.employeeCode = 'This employee code is already assigned'
+    if (form.phone.trim()) {
+      const duplicatePhone = rows.some((item) => item.phone === form.phone.trim() && item.id !== selected?.id)
+      if (duplicatePhone) next.phone = 'This phone number is already assigned to another manager'
+    }
+    if (form.employeeCode.trim()) {
+      const duplicateCode = rows.some((item) => (item.employeeCode || '').toLowerCase() === form.employeeCode.trim().toLowerCase() && item.id !== selected?.id)
+      if (duplicateCode) next.employeeCode = 'This employee code is already assigned'
+    }
 
     setFormErrors(next)
     return Object.keys(next).length === 0
   }
 
-  const onSubmit = (event) => {
+  const onSubmit = async (event) => {
     event.preventDefault()
     if (!validateForm()) return
 
-    const now = new Date().toISOString()
-
-    if (selected) {
-      setRows((prev) => prev.map((item) => (item.id === selected.id
-        ? {
-            ...item,
-            name: form.name.trim(),
-            email: form.email.trim().toLowerCase(),
-            loginEmail: form.loginEmail.trim().toLowerCase(),
-            phone: form.phone.trim(),
-            employeeCode: form.employeeCode.trim().toUpperCase(),
-            designation: form.designation.trim(),
-            departmentId: form.departmentId,
-            status: form.status,
-            password: form.password.trim() ? form.password.trim() : item.password,
-            updatedAt: now
-          }
-        : item)))
-      setToast({ type: 'success', message: 'Manager updated successfully' })
-    } else {
-      const id = `mgr-${Date.now()}`
-      setRows((prev) => [
-        {
-          id,
-          name: form.name.trim(),
-          email: form.email.trim().toLowerCase(),
-          loginEmail: form.loginEmail.trim().toLowerCase(),
-          phone: form.phone.trim(),
-          employeeCode: form.employeeCode.trim().toUpperCase(),
-          designation: form.designation.trim(),
-          departmentId: form.departmentId,
-          status: form.status,
-          password: form.password.trim(),
-          assignedEmployeeIds: [],
-          createdAt: now,
-          updatedAt: now
-        },
-        ...prev
-      ])
-      setToast({ type: 'success', message: 'Manager created successfully' })
+    const payload = {
+      name: form.name.trim(),
+      email: form.email.trim().toLowerCase(),
+      loginEmail: form.loginEmail.trim().toLowerCase(),
+      phone: form.phone.trim(),
+      employeeCode: form.employeeCode.trim().toUpperCase(),
+      designation: form.designation.trim(),
+      departmentId: form.departmentId,
+      departmentName: departmentMap[form.departmentId] || form.departmentId,
+      salaryAmount: Number(form.salaryAmount || 0),
+      monthlySalary: Number(form.salaryAmount || 0),
+      salaryCurrency: form.salaryCurrency,
+      salaryFrequency: form.salaryFrequency,
+      salaryEffectiveFrom: form.salaryEffectiveFrom,
+      status: form.status,
+      ...(form.password.trim() ? { password: form.password.trim() } : {})
     }
 
-    setFormOpen(false)
-    setSelected(null)
+    try {
+      if (selected) {
+        const response = await updateManagerApi(selected.id, payload)
+        const updated = normalizeManagerRow(response?.data || response?.item || payload)
+        setRows((prev) => prev.map((item) => (item.id === selected.id ? { ...item, ...updated } : item)))
+        setToast({ type: 'success', message: response?.message || 'Manager updated successfully' })
+      } else {
+        const response = await createManagerApi(payload)
+        const created = normalizeManagerRow(response?.data || response?.item || payload)
+        setRows((prev) => [created, ...prev])
+        setToast({ type: 'success', message: response?.message || `Manager created. Login with ${created?.loginEmail || payload.loginEmail}` })
+      }
+
+      setFormOpen(false)
+      clearFormDraft()
+      setSelected(null)
+    } catch (error) {
+      setToast({ type: 'error', message: error?.response?.data?.message || error?.message || 'Unable to save manager' })
+    }
   }
 
-  const onToggleStatus = (row) => {
+  const onToggleStatus = async (row) => {
     const nextStatus = row.status === 'active' ? 'inactive' : 'active'
-    setRows((prev) => prev.map((item) => (item.id === row.id ? { ...item, status: nextStatus, updatedAt: new Date().toISOString() } : item)))
-    setToast({ type: 'success', message: `Manager ${nextStatus === 'active' ? 'activated' : 'deactivated'}` })
+    try {
+      const response = await updateManagerStatusApi(row.id, nextStatus)
+      const updated = normalizeManagerRow(response?.data || response?.item || { ...row, status: nextStatus })
+      setRows((prev) => prev.map((item) => (item.id === row.id ? { ...item, ...updated } : item)))
+      setToast({ type: 'success', message: response?.message || `Manager ${nextStatus === 'active' ? 'activated' : 'deactivated'}` })
+    } catch (error) {
+      setToast({ type: 'error', message: error?.response?.data?.message || error?.message || 'Unable to update manager status' })
+    }
   }
 
-  const onDelete = () => {
+  const onDelete = async () => {
     if (!selected?.id) return
-    setRows((prev) => prev.filter((item) => item.id !== selected.id))
-    setConfirmOpen(false)
-    setToast({ type: 'success', message: 'Manager deleted successfully' })
-    setSelected(null)
+    try {
+      const response = await deleteManagerApi(selected.id)
+      setRows((prev) => prev.filter((item) => item.id !== selected.id))
+      setConfirmOpen(false)
+      setToast({ type: 'success', message: response?.message || 'Manager deleted successfully' })
+      setSelected(null)
+    } catch (error) {
+      setToast({ type: 'error', message: error?.response?.data?.message || error?.message || 'Unable to delete manager' })
+    }
   }
 
-  const onAssignEmployees = () => {
+  const onAssignEmployees = async () => {
     if (!selected?.id) return
-    setRows((prev) => prev.map((item) => (item.id === selected.id
-      ? { ...item, assignedEmployeeIds, updatedAt: new Date().toISOString() }
-      : item)))
-    setAssignOpen(false)
-    setToast({ type: 'success', message: 'Team assignment updated' })
+    try {
+      const response = await assignManagerEmployeesApi(selected.id, assignedEmployeeIds)
+      const updated = normalizeManagerRow(response?.data || response?.item || { ...selected, assignedEmployeeIds })
+      setRows((prev) => prev.map((item) => (item.id === selected.id ? { ...item, ...updated } : item)))
+      setAssignOpen(false)
+      setToast({ type: 'success', message: response?.message || 'Team assignment updated' })
+    } catch (error) {
+      setToast({ type: 'error', message: error?.response?.data?.message || error?.message || 'Unable to assign team' })
+    }
   }
 
   const activeTeam = useMemo(() => {
     if (!selected) return []
-    return EMPLOYEES.filter((emp) => selected.assignedEmployeeIds?.includes(emp.id))
-  }, [selected])
+    return employees.filter((emp) => selected.assignedEmployeeIds?.includes(emp.employeeId || emp.id || emp._id))
+  }, [employees, selected])
 
   const stats = useMemo(() => {
     const total = rows.length
@@ -325,9 +513,9 @@ function CompanyAdminManagersPage() {
   return (
     <section className="section-layout company-admin-managers-page">
       <PageHeader
-        title="Managers"
+        title={title}
         description="Manage managers, departments, and team assignments with company-level access control."
-        breadcrumb={['Company Admin', 'Managers']}
+        breadcrumb={breadcrumb}
         primaryActionLabel="Add Manager"
         onPrimaryAction={openAdd}
       />
@@ -496,6 +684,29 @@ function CompanyAdminManagersPage() {
             </div>
           </div>
 
+          <div className="company-form-section">
+            <div className="company-form-section-head">
+              <h4>Salary Information</h4>
+              <p>Add salary details for payroll and reporting records.</p>
+            </div>
+            <div className="form-grid company-form-grid">
+              <FormInput label="Salary Amount" type="number" value={form.salaryAmount} onChange={(event) => setForm((prev) => ({ ...prev, salaryAmount: event.target.value }))} />
+              <FilterDropdown
+                label="Currency"
+                value={form.salaryCurrency}
+                onChange={(value) => setForm((prev) => ({ ...prev, salaryCurrency: value }))}
+                options={[{ value: 'INR', label: 'INR' }, { value: 'USD', label: 'USD' }, { value: 'EUR', label: 'EUR' }]}
+              />
+              <FilterDropdown
+                label="Frequency"
+                value={form.salaryFrequency}
+                onChange={(value) => setForm((prev) => ({ ...prev, salaryFrequency: value }))}
+                options={[{ value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: 'Yearly' }, { value: 'hourly', label: 'Hourly' }]}
+              />
+              <FormInput label="Effective From" type="date" value={form.salaryEffectiveFrom} onChange={(event) => setForm((prev) => ({ ...prev, salaryEffectiveFrom: event.target.value }))} />
+            </div>
+          </div>
+
           <Button type="submit">{selected ? 'Save Changes' : 'Create Manager'}</Button>
         </form>
       </Modal>
@@ -503,14 +714,17 @@ function CompanyAdminManagersPage() {
       <Modal open={assignOpen} title={`Assign Team - ${selected?.name || ''}`} onClose={() => setAssignOpen(false)}>
         <div className="modal-form">
           <div className="checkbox-grid">
-            {EMPLOYEES.map((emp) => (
+            {employees.map((emp) => (
               <label key={emp.id} className="checkbox-item">
                 <input
                   type="checkbox"
-                  checked={assignedEmployeeIds.includes(emp.id)}
-                  onChange={() => setAssignedEmployeeIds((prev) => (prev.includes(emp.id) ? prev.filter((item) => item !== emp.id) : [...prev, emp.id]))}
+                  checked={assignedEmployeeIds.includes(emp.employeeId || emp.id || emp._id)}
+                  onChange={() => {
+                    const nextId = emp.employeeId || emp.id || emp._id
+                    setAssignedEmployeeIds((prev) => (prev.includes(nextId) ? prev.filter((item) => item !== nextId) : [...prev, nextId]))
+                  }}
                 />
-                <span>{emp.name} - {departmentMap[emp.departmentId] || '-'}</span>
+                <span>{emp.name} - {departmentMap[emp.departmentId] || emp.departmentName || '-'}</span>
               </label>
             ))}
           </div>

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BadgeCheck, RefreshCw, UserCheck, UserX, Users } from 'lucide-react'
+import { createHR, deleteHR, getHRList, updateHR, updateHRStatus } from '../api/adminHrApi'
 import PageHeader from '../components/ui/PageHeader'
 import StatCard from '../components/ui/StatCard'
 import SearchBar from '../components/ui/SearchBar'
@@ -10,7 +11,6 @@ import FormInput from '../components/ui/FormInput'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import EmptyState from '../components/ui/EmptyState'
 
-const STORAGE_KEY = 'company_admin_hr_management_v4'
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const DEPARTMENTS = [
@@ -21,24 +21,7 @@ const DEPARTMENTS = [
 ]
 
 const ROLES = ['HR Admin', 'Recruitment Lead', 'Payroll Officer', 'L&D Coordinator']
-
-const seedHrRows = [
-  {
-    id: 'hr-301',
-    name: 'Anita Sharma',
-    email: 'anita.hr@acme.com',
-    loginEmail: 'anita.hr.login@acme.com',
-    phone: '+91-9876543210',
-    employeeCode: 'HR-001',
-    designation: 'HR Executive',
-    departmentId: 'hr-ops',
-    role: 'HR Admin',
-    status: 'active',
-    password: 'Hr@123456',
-    joiningDate: '2026-04-15',
-    updatedAt: '2026-06-01T10:40:00.000Z'
-  }
-]
+const FORM_DRAFT_KEY = 'company_admin_hr_form_draft_v1'
 
 const initialForm = {
   name: '',
@@ -52,7 +35,11 @@ const initialForm = {
   departmentId: '',
   role: '',
   status: 'active',
-  joiningDate: ''
+  joiningDate: '',
+  salaryAmount: '',
+  salaryCurrency: 'INR',
+  salaryFrequency: 'monthly',
+  salaryEffectiveFrom: ''
 }
 
 const formatDateTime = (value) => {
@@ -66,6 +53,47 @@ const formatDateTime = (value) => {
     hour: '2-digit',
     minute: '2-digit'
   })
+}
+
+const getErrorMessage = (error, fallback) => error?.response?.data?.message || error?.message || fallback
+
+const getDraftKey = (selectedId) => (selectedId ? `edit:${selectedId}` : 'add')
+
+const sanitizeDraftForm = (value = {}) => ({
+  ...initialForm,
+  ...value,
+  password: '',
+  confirmPassword: ''
+})
+
+const readFormDraft = (draftKey) => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(FORM_DRAFT_KEY) || '{}')
+    if (stored?.draftKey !== draftKey) return null
+    return sanitizeDraftForm(stored.form)
+  } catch (_error) {
+    return null
+  }
+}
+
+const writeFormDraft = (draftKey, form) => {
+  try {
+    localStorage.setItem(FORM_DRAFT_KEY, JSON.stringify({
+      draftKey,
+      form: sanitizeDraftForm(form),
+      savedAt: new Date().toISOString()
+    }))
+  } catch (_error) {
+    // Ignore storage failures so the HR form still works in private or restricted browsers.
+  }
+}
+
+const clearFormDraft = () => {
+  try {
+    localStorage.removeItem(FORM_DRAFT_KEY)
+  } catch (_error) {
+    // Ignore storage cleanup failures.
+  }
 }
 
 function CompanyAdminHRPage() {
@@ -90,34 +118,37 @@ function CompanyAdminHRPage() {
   const [formErrors, setFormErrors] = useState({})
   const [roleValue, setRoleValue] = useState('')
 
-  useEffect(() => {
+  const loadRows = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true)
     try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed)) {
-          setRows(parsed)
-          setLoading(false)
-          return
-        }
-      }
-    } catch (_error) {
-      // Fallback to seed rows when storage is invalid.
+      const response = await getHRList({
+        search: searchQuery,
+        department: departmentFilter,
+        status: statusFilter
+      })
+      setRows(Array.isArray(response.data) ? response.data : [])
+    } catch (error) {
+      setToast({ type: 'error', message: getErrorMessage(error, 'Unable to load HR records') })
+      setRows([])
+    } finally {
+      if (!quiet) setLoading(false)
     }
-    setRows(seedHrRows)
-    setLoading(false)
-  }, [])
+  }, [departmentFilter, searchQuery, statusFilter])
 
   useEffect(() => {
-    if (loading) return
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
-  }, [rows, loading])
+    loadRows()
+  }, [loadRows])
 
   useEffect(() => {
     if (!toast) return undefined
     const timer = setTimeout(() => setToast(null), 2600)
     return () => clearTimeout(timer)
   }, [toast])
+
+  useEffect(() => {
+    if (!formOpen) return
+    writeFormDraft(getDraftKey(selected?.id), form)
+  }, [form, formOpen, selected?.id])
 
   const departmentMap = useMemo(() => Object.fromEntries(DEPARTMENTS.map((dept) => [dept.id, dept.name])), [])
 
@@ -141,14 +172,15 @@ function CompanyAdminHRPage() {
 
   const openAdd = () => {
     setSelected(null)
-    setForm(initialForm)
+    setForm(readFormDraft('add') || initialForm)
     setFormErrors({})
     setFormOpen(true)
   }
 
   const openEdit = (row) => {
     setSelected(row)
-    setForm({
+    const draftKey = getDraftKey(row.id)
+    const baseForm = {
       name: row.name,
       email: row.email,
       loginEmail: row.loginEmail || '',
@@ -160,8 +192,13 @@ function CompanyAdminHRPage() {
       departmentId: row.departmentId,
       role: row.role,
       status: row.status,
-      joiningDate: row.joiningDate
-    })
+      joiningDate: row.joiningDate,
+      salaryAmount: row.salaryAmount || row.monthlySalary || '',
+      salaryCurrency: row.salaryCurrency || 'INR',
+      salaryFrequency: row.salaryFrequency || 'monthly',
+      salaryEffectiveFrom: row.salaryEffectiveFrom || ''
+    }
+    setForm(readFormDraft(draftKey) || baseForm)
     setFormErrors({})
     setFormOpen(true)
   }
@@ -179,103 +216,119 @@ function CompanyAdminHRPage() {
 
   const validateForm = () => {
     const next = {}
-    if (!form.name.trim()) next.name = 'HR name is required'
-    if (!form.email.trim()) next.email = 'Email is required'
-    else if (!EMAIL_REGEX.test(form.email.trim())) next.email = 'Enter a valid email'
-    if (!form.loginEmail.trim()) next.loginEmail = 'Login email is required'
-    else if (!EMAIL_REGEX.test(form.loginEmail.trim())) next.loginEmail = 'Enter a valid login email'
-    if (!form.phone.trim()) next.phone = 'Phone is required'
-    if (!form.employeeCode.trim()) next.employeeCode = 'Employee code is required'
-    if (!form.designation.trim()) next.designation = 'Designation is required'
-    if (!form.departmentId) next.departmentId = 'Department is required'
-    if (!form.joiningDate.trim()) next.joiningDate = 'Joining date is required'
-    if (!selected && !form.password.trim()) next.password = 'Password is required for new HR'
-    if (!selected && form.password.trim().length < 8) next.password = 'Password must be at least 8 characters'
-    if (!selected && form.password !== form.confirmPassword) next.confirmPassword = 'Passwords do not match'
+    const email = form.email.trim().toLowerCase()
+    const loginEmail = form.loginEmail.trim().toLowerCase()
+    const phone = form.phone.trim()
+    const employeeCode = form.employeeCode.trim().toLowerCase()
+    const password = form.password.trim()
 
-    const duplicateEmail = rows.some((item) => item.email.toLowerCase() === form.email.trim().toLowerCase() && item.id !== selected?.id)
-    if (duplicateEmail) next.email = 'This email is already used by another HR'
-    const duplicateLoginEmail = rows.some((item) => (item.loginEmail || '').toLowerCase() === form.loginEmail.trim().toLowerCase() && item.id !== selected?.id)
-    if (duplicateLoginEmail) next.loginEmail = 'This login email is already used by another HR'
+    if (email && !EMAIL_REGEX.test(email)) next.email = 'Enter a valid email'
+    if (loginEmail && !EMAIL_REGEX.test(loginEmail)) next.loginEmail = 'Enter a valid login email'
+    if (password && password.length < 8) next.password = 'Password must be at least 8 characters'
+    if (password && form.password !== form.confirmPassword) next.confirmPassword = 'Passwords do not match'
 
-    const duplicatePhone = rows.some((item) => item.phone === form.phone.trim() && item.id !== selected?.id)
-    if (duplicatePhone) next.phone = 'This phone number is already used by another HR'
-    const duplicateCode = rows.some((item) => (item.employeeCode || '').toLowerCase() === form.employeeCode.trim().toLowerCase() && item.id !== selected?.id)
-    if (duplicateCode) next.employeeCode = 'This employee code is already used by another HR'
+    if (email) {
+      const duplicateEmail = rows.some((item) => (item.email || '').toLowerCase() === email && item.id !== selected?.id)
+      if (duplicateEmail) next.email = 'This email is already used by another HR'
+    }
+
+    if (loginEmail) {
+      const duplicateLoginEmail = rows.some((item) => (item.loginEmail || '').toLowerCase() === loginEmail && item.id !== selected?.id)
+      if (duplicateLoginEmail) next.loginEmail = 'This login email is already used by another HR'
+    }
+
+    if (phone) {
+      const duplicatePhone = rows.some((item) => item.phone === phone && item.id !== selected?.id)
+      if (duplicatePhone) next.phone = 'This phone number is already used by another HR'
+    }
+
+    if (employeeCode) {
+      const duplicateCode = rows.some((item) => (item.employeeCode || '').toLowerCase() === employeeCode && item.id !== selected?.id)
+      if (duplicateCode) next.employeeCode = 'This employee code is already used by another HR'
+    }
 
     setFormErrors(next)
     return Object.keys(next).length === 0
   }
 
-  const onSubmit = (event) => {
+  const buildPayload = () => ({
+    name: form.name.trim(),
+    email: form.email.trim().toLowerCase(),
+    loginEmail: form.loginEmail.trim().toLowerCase(),
+    phone: form.phone.trim(),
+    employeeCode: form.employeeCode.trim().toUpperCase(),
+    designation: form.designation.trim(),
+    departmentId: form.departmentId,
+    departmentName: departmentMap[form.departmentId] || form.departmentId,
+    role: form.role.trim(),
+    status: form.status,
+    joiningDate: form.joiningDate.trim(),
+    salaryAmount: Number(form.salaryAmount || 0),
+    monthlySalary: Number(form.salaryAmount || 0),
+    salaryCurrency: form.salaryCurrency,
+    salaryFrequency: form.salaryFrequency,
+    salaryEffectiveFrom: form.salaryEffectiveFrom,
+    ...(form.password.trim() ? { password: form.password.trim() } : {})
+  })
+
+  const onSubmit = async (event) => {
     event.preventDefault()
     if (!validateForm()) return
 
-    const now = new Date().toISOString()
-    if (selected) {
-      setRows((prev) => prev.map((item) => (item.id === selected.id
-        ? {
-            ...item,
-            name: form.name.trim(),
-            email: form.email.trim().toLowerCase(),
-            loginEmail: form.loginEmail.trim().toLowerCase(),
-            phone: form.phone.trim(),
-            employeeCode: form.employeeCode.trim().toUpperCase(),
-            designation: form.designation.trim(),
-            departmentId: form.departmentId,
-            role: form.role.trim(),
-            status: form.status,
-            password: form.password.trim() ? form.password.trim() : item.password,
-            joiningDate: form.joiningDate.trim(),
-            updatedAt: now
-          }
-        : item)))
-      setToast({ type: 'success', message: 'HR record updated successfully' })
-    } else {
-      setRows((prev) => [
-        {
-          id: `hr-${Date.now()}`,
-          name: form.name.trim(),
-          email: form.email.trim().toLowerCase(),
-          loginEmail: form.loginEmail.trim().toLowerCase(),
-          phone: form.phone.trim(),
-          employeeCode: form.employeeCode.trim().toUpperCase(),
-          designation: form.designation.trim(),
-          departmentId: form.departmentId,
-          role: form.role.trim(),
-          status: form.status,
-          password: form.password.trim(),
-          joiningDate: form.joiningDate.trim(),
-          updatedAt: now
-        },
-        ...prev
-      ])
-      setToast({ type: 'success', message: 'HR record created successfully' })
+    try {
+      const payload = buildPayload()
+      if (selected) {
+        await updateHR(selected.id, payload)
+        setToast({ type: 'success', message: 'HR record updated successfully' })
+      } else {
+        const response = await createHR(payload)
+        const createdLoginEmail = response?.data?.loginEmail || payload.loginEmail || payload.email
+        setToast({ type: 'success', message: `HR record created. Login with ${createdLoginEmail}` })
+      }
+
+      await loadRows({ quiet: true })
+      clearFormDraft()
+      setFormOpen(false)
+      setSelected(null)
+    } catch (error) {
+      setToast({ type: 'error', message: getErrorMessage(error, 'Unable to save HR record') })
     }
-
-    setFormOpen(false)
-    setSelected(null)
   }
 
-  const onToggleStatus = (row) => {
+  const onToggleStatus = async (row) => {
     const nextStatus = row.status === 'active' ? 'inactive' : 'active'
-    setRows((prev) => prev.map((item) => (item.id === row.id ? { ...item, status: nextStatus, updatedAt: new Date().toISOString() } : item)))
-    setToast({ type: 'success', message: `HR ${nextStatus === 'active' ? 'activated' : 'deactivated'}` })
+    try {
+      await updateHRStatus(row.id, nextStatus)
+      await loadRows({ quiet: true })
+      setToast({ type: 'success', message: `HR ${nextStatus === 'active' ? 'activated' : 'deactivated'}` })
+    } catch (error) {
+      setToast({ type: 'error', message: getErrorMessage(error, 'Unable to update HR status') })
+    }
   }
 
-  const onSaveRole = () => {
+  const onSaveRole = async () => {
     if (!selected?.id) return
-    setRows((prev) => prev.map((item) => (item.id === selected.id ? { ...item, role: roleValue, updatedAt: new Date().toISOString() } : item)))
-    setRoleOpen(false)
-    setToast({ type: 'success', message: 'Role assignment updated' })
+    try {
+      await updateHR(selected.id, { role: roleValue })
+      await loadRows({ quiet: true })
+      setRoleOpen(false)
+      setToast({ type: 'success', message: 'Role assignment updated' })
+    } catch (error) {
+      setToast({ type: 'error', message: getErrorMessage(error, 'Unable to update role assignment') })
+    }
   }
 
-  const onDelete = () => {
+  const onDelete = async () => {
     if (!selected?.id) return
-    setRows((prev) => prev.filter((item) => item.id !== selected.id))
-    setConfirmOpen(false)
-    setToast({ type: 'success', message: 'HR record deleted successfully' })
-    setSelected(null)
+    try {
+      await deleteHR(selected.id)
+      await loadRows({ quiet: true })
+      setConfirmOpen(false)
+      setToast({ type: 'success', message: 'HR record deleted successfully' })
+      setSelected(null)
+    } catch (error) {
+      setToast({ type: 'error', message: getErrorMessage(error, 'Unable to delete HR record') })
+    }
   }
 
   return (
@@ -466,6 +519,29 @@ function CompanyAdminHRPage() {
             </div>
           </div>
 
+          <div className="company-form-section">
+            <div className="company-form-section-head">
+              <h4>Salary Information</h4>
+              <p>Add salary details for payroll and reporting records.</p>
+            </div>
+            <div className="form-grid company-form-grid">
+              <FormInput label="Salary Amount" type="number" value={form.salaryAmount} onChange={(event) => setForm((prev) => ({ ...prev, salaryAmount: event.target.value }))} />
+              <FilterDropdown
+                label="Currency"
+                value={form.salaryCurrency}
+                onChange={(value) => setForm((prev) => ({ ...prev, salaryCurrency: value }))}
+                options={[{ value: 'INR', label: 'INR' }, { value: 'USD', label: 'USD' }, { value: 'EUR', label: 'EUR' }]}
+              />
+              <FilterDropdown
+                label="Frequency"
+                value={form.salaryFrequency}
+                onChange={(value) => setForm((prev) => ({ ...prev, salaryFrequency: value }))}
+                options={[{ value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: 'Yearly' }, { value: 'hourly', label: 'Hourly' }]}
+              />
+              <FormInput label="Effective From" type="date" value={form.salaryEffectiveFrom} onChange={(event) => setForm((prev) => ({ ...prev, salaryEffectiveFrom: event.target.value }))} />
+            </div>
+          </div>
+
           <Button type="submit">{selected ? 'Save Changes' : 'Create HR'}</Button>
         </form>
       </Modal>
@@ -481,6 +557,8 @@ function CompanyAdminHRPage() {
           <p><strong>Department:</strong> {departmentMap[selected?.departmentId] || '-'}</p>
           <p><strong>Role:</strong> {selected?.role || '-'}</p>
           <p><strong>Joining Date:</strong> {selected?.joiningDate || '-'}</p>
+          <p><strong>Salary:</strong> {selected?.salaryAmount || selected?.monthlySalary ? `${selected?.salaryCurrency || 'INR'} ${selected?.salaryAmount || selected?.monthlySalary} (${selected?.salaryFrequency || 'monthly'})` : '-'}</p>
+          <p><strong>Salary Effective From:</strong> {selected?.salaryEffectiveFrom || '-'}</p>
           <p><strong>Status:</strong> {selected?.status || '-'}</p>
           <p><strong>Updated:</strong> {formatDateTime(selected?.updatedAt)}</p>
         </div>

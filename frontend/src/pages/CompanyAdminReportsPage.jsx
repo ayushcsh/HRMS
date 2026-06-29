@@ -9,16 +9,7 @@ import StatCard from '../components/ui/StatCard'
 import EmptyState from '../components/ui/EmptyState'
 import LoadingSkeleton from '../components/ui/LoadingSkeleton'
 import DataTable from '../components/ui/DataTable'
-import {
-  getAttendanceReport,
-  getDepartments,
-  getDepartmentsReport,
-  getEmployees,
-  getEmployeesReport,
-  getLeavesReport,
-  getPayrollReport,
-  getSummaryReport
-} from '../api/adminReportsApi'
+import * as defaultReportsApi from '../api/adminReportsApi'
 
 const reportOptions = [
   { value: 'summary', label: 'Summary' },
@@ -41,7 +32,13 @@ const downloadJson = (filename, payload) => {
   URL.revokeObjectURL(url)
 }
 
-function CompanyAdminReportsPage() {
+function CompanyAdminReportsPage({
+  title = 'Reports',
+  breadcrumb = ['Company Admin', 'Reports'],
+  reportApi = defaultReportsApi,
+  exportPrefix = 'admin-report'
+} = {}) {
+  const todayKey = new Date().toISOString().slice(0, 10)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [toast, setToast] = useState(null)
@@ -62,12 +59,26 @@ function CompanyAdminReportsPage() {
   const [leavesReport, setLeavesReport] = useState([])
   const [payrollReport, setPayrollReport] = useState([])
   const [departmentsReport, setDepartmentsReport] = useState([])
+  const [exporting, setExporting] = useState(false)
 
   useEffect(() => {
     if (!toast) return undefined
     const timer = setTimeout(() => setToast(null), 2600)
     return () => clearTimeout(timer)
   }, [toast])
+
+  useEffect(() => {
+    if (dateFrom && dateFrom > todayKey) {
+      setDateFrom(todayKey)
+      return
+    }
+    if (dateTo && dateTo > todayKey) {
+      setDateTo(todayKey)
+    }
+    if (dateFrom && dateTo && dateTo < dateFrom) {
+      setDateTo(dateFrom)
+    }
+  }, [dateFrom, dateTo, todayKey])
 
   const query = useMemo(() => ({
     dateFrom: dateFrom || undefined,
@@ -78,21 +89,32 @@ function CompanyAdminReportsPage() {
   }), [dateFrom, dateTo, departmentId, employeeId, status])
 
   const loadMeta = async () => {
-    try {
-      const [deptRes, empRes] = await Promise.all([
-        getDepartments({ status: 'all' }),
-        getEmployees({ status: 'all', limit: 500 })
-      ])
-      setDepartments(deptRes?.data || [])
-      setEmployees(empRes?.data || [])
-    } catch (_err) {
-      setDepartments([])
-      setEmployees([])
-      setToast({ type: 'error', message: _err?.response?.data?.message || 'Failed to load report metadata' })
+    const [deptRes, empRes] = await Promise.allSettled([
+      reportApi.getDepartments({ status: 'all' }),
+      reportApi.getEmployees({ status: 'all', limit: 500 })
+    ])
+
+    const loadedDepartments = deptRes.status === 'fulfilled' ? deptRes.value?.data || [] : []
+    const loadedEmployees = empRes.status === 'fulfilled' ? empRes.value?.data || [] : []
+
+    setDepartments(loadedDepartments)
+    setEmployees(loadedEmployees)
+
+    if (deptRes.status === 'rejected' || empRes.status === 'rejected') {
+      const reason = deptRes.reason || empRes.reason
+      setToast({ type: 'error', message: reason?.response?.data?.message || 'Some report metadata could not be loaded' })
     }
   }
 
   const loadReports = async ({ silent = false } = {}) => {
+    if (dateFrom && dateFrom > todayKey) {
+      setError('Date From cannot be in the future')
+      return
+    }
+    if (dateTo && dateTo > todayKey) {
+      setError('Date To cannot be in the future')
+      return
+    }
     if (dateFrom && dateTo && dateTo < dateFrom) {
       setError('Date To cannot be before Date From')
       return
@@ -101,12 +123,12 @@ function CompanyAdminReportsPage() {
     setError('')
     try {
       const [summaryRes, employeesRes, attendanceRes, leavesRes, payrollRes, departmentsRes] = await Promise.all([
-        getSummaryReport(query),
-        getEmployeesReport(query),
-        getAttendanceReport(query),
-        getLeavesReport(query),
-        getPayrollReport(query),
-        getDepartmentsReport(query)
+        reportApi.getSummaryReport(query),
+        reportApi.getEmployeesReport(query),
+        reportApi.getAttendanceReport(query),
+        reportApi.getLeavesReport(query),
+        reportApi.getPayrollReport(query),
+        reportApi.getDepartmentsReport(query)
       ])
 
       setSummary(summaryRes?.data || null)
@@ -132,6 +154,14 @@ function CompanyAdminReportsPage() {
     loadMeta()
     loadReports()
   }, [])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadReports({ silent: true })
+    }, 300)
+    return () => clearTimeout(timer)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query])
 
   const cards = useMemo(() => ([
     { title: 'Employees', value: String(summary?.employees || 0), trend: 'Company headcount' },
@@ -254,31 +284,47 @@ function CompanyAdminReportsPage() {
     }
   }, [activeReport, attendanceReport, departmentsReport, employeesReport, leavesReport, payrollReport])
 
-  const exportCurrent = () => {
-    const payloadByReport = {
-      summary: summary || {},
-      employees: employeesReport,
-      attendance: attendanceReport,
-      leaves: leavesReport,
-      payroll: payrollReport,
-      departments: departmentsReport
+  const exportCurrent = async () => {
+    setExporting(true)
+    try {
+      const fetchers = {
+        summary: () => reportApi.getSummaryReport(query).then((res) => res?.data || {}),
+        employees: () => reportApi.getEmployeesReport(query).then((res) => res?.data?.records || []),
+        attendance: () => reportApi.getAttendanceReport(query).then((res) => res?.data?.records || []),
+        leaves: () => reportApi.getLeavesReport(query).then((res) => res?.data?.records || []),
+        payroll: () => reportApi.getPayrollReport(query).then((res) => res?.data?.records || []),
+        departments: () => reportApi.getDepartmentsReport(query).then((res) => res?.data?.records || [])
+      }
+
+      const payload = await (fetchers[activeReport] || fetchers.employees)()
+      downloadJson(`${exportPrefix}-${activeReport}-${new Date().toISOString().slice(0, 10)}.json`, payload || [])
+      setToast({ type: 'success', message: `${reportOptions.find((opt) => opt.value === activeReport)?.label || activeReport} report exported` })
+    } catch (err) {
+      setToast({ type: 'error', message: err?.response?.data?.message || 'Failed to export current report' })
+    } finally {
+      setExporting(false)
     }
-    const payload = payloadByReport[activeReport]
-    downloadJson(`admin-report-${activeReport}-${new Date().toISOString().slice(0, 10)}.json`, payload || [])
-    setToast({ type: 'success', message: `${reportOptions.find((opt) => opt.value === activeReport)?.label || activeReport} report exported` })
   }
 
-  const exportSummary = () => {
-    downloadJson(`admin-report-summary-${new Date().toISOString().slice(0, 10)}.json`, summary || {})
-    setToast({ type: 'success', message: 'Summary report exported' })
+  const exportSummary = async () => {
+    setExporting(true)
+    try {
+      const payload = await reportApi.getSummaryReport(query).then((res) => res?.data || {})
+      downloadJson(`${exportPrefix}-summary-${new Date().toISOString().slice(0, 10)}.json`, payload || {})
+      setToast({ type: 'success', message: 'Summary report exported' })
+    } catch (err) {
+      setToast({ type: 'error', message: err?.response?.data?.message || 'Failed to export summary report' })
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
     <section className="section-layout company-admin-reports-page">
       <PageHeader
-        title="Reports"
+        title={title}
         description="Company-wide analytics and export-ready operational reports."
-        breadcrumb={['Company Admin', 'Reports']}
+        breadcrumb={breadcrumb}
         primaryActionLabel=""
       />
 
@@ -290,8 +336,8 @@ function CompanyAdminReportsPage() {
 
       <div className="panel filters-panel">
         <div className="filters-row admin-filters-grid">
-          <FormInput label="Date From" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-          <FormInput label="Date To" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          <FormInput label="Date From" type="date" value={dateFrom} max={todayKey} onChange={(e) => setDateFrom(e.target.value)} />
+          <FormInput label="Date To" type="date" value={dateTo} min={dateFrom || undefined} max={todayKey} onChange={(e) => setDateTo(e.target.value)} />
           <FilterDropdown
             label="Department"
             value={departmentId}
@@ -327,8 +373,8 @@ function CompanyAdminReportsPage() {
         </div>
         <div className="actions-row" style={{ marginTop: 10 }}>
           <Button variant="ghost" onClick={() => loadReports()}><RefreshCw size={14} /> Refresh</Button>
-          <Button variant="ghost" onClick={exportSummary}><Download size={14} /> Export Summary</Button>
-          <Button onClick={exportCurrent}><Download size={14} /> Export Current Report</Button>
+          <Button variant="ghost" onClick={exportSummary} disabled={exporting}><Download size={14} /> Export Summary</Button>
+          <Button onClick={exportCurrent} disabled={exporting}><Download size={14} /> Export Current Report</Button>
         </div>
       </div>
 

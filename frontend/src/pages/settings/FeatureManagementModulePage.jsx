@@ -6,44 +6,20 @@ import FilterDropdown from '../../components/ui/FilterDropdown'
 import EmptyState from '../../components/ui/EmptyState'
 import StatCard from '../../components/ui/StatCard'
 import FormInput from '../../components/ui/FormInput'
-import { getFeatureFlags, updateFeatureFlags } from '../../api/featureManagementApi'
+import {
+  getFeatureFlags,
+  getRoleModuleAccess,
+  getUsageLimits,
+  updateFeatureFlags,
+  updateRoleModuleAccess,
+  updateUsageLimits
+} from '../../api/featureManagementApi'
 import { fetchCompanies } from '../../api/companyManagementApi'
 import { companyAdminNavItems } from '../../data/companyAdminData'
 import { hrNavItems } from '../../data/hrPortalData'
 import { managerNavItems } from '../../data/managerPortalData'
 import { employeeNavItems } from '../../data/employeePortalData'
 
-const defaultFlags = {
-  moduleEnableDisable: true,
-  featureFlags: true,
-  betaFeatures: false,
-  tenantWiseFeatures: true,
-  planWiseFeatures: true,
-  apiFeatureAccess: true,
-  customFeatureAccess: true,
-  usageLimits: true,
-  mobileAppAccess: true,
-  whiteLabelControl: true,
-  brandingAccess: true,
-  aiFeatureAccess: true,
-  premiumFeatureLock: false
-}
-
-const labels = {
-  moduleEnableDisable: 'Module Enable/Disable',
-  featureFlags: 'Feature Flags',
-  betaFeatures: 'Beta Features',
-  tenantWiseFeatures: 'Tenant-wise Features',
-  planWiseFeatures: 'Plan-wise Features',
-  apiFeatureAccess: 'API Feature Access',
-  customFeatureAccess: 'Custom Feature Access',
-  usageLimits: 'Usage Limits',
-  mobileAppAccess: 'Mobile App Access',
-  whiteLabelControl: 'White Label Control',
-  brandingAccess: 'Branding Access',
-  aiFeatureAccess: 'AI Feature Access',
-  premiumFeatureLock: 'Premium Feature Lock'
-}
 const featureModuleRoot = '/super-admin/feature-management'
 const featureWorkspaceGroups = [
   {
@@ -95,11 +71,44 @@ const moduleRoleOptions = [
   { value: 'manager', label: 'Manager' },
   { value: 'employee', label: 'Employee' }
 ]
+const featureKeyByModuleLabel = {
+  Dashboard: 'dashboard',
+  Profile: 'company_profile',
+  'Company Settings': 'company_settings',
+  'HR Settings': 'company_settings',
+  Settings: 'company_settings',
+  'HR Management': 'hr_management',
+  'Manager Management': 'manager_management',
+  'Employee Management': 'employee_management',
+  'Department Management': 'department_management',
+  Department: 'department_management',
+  Attendance: 'attendance',
+  'Leave Management': 'leave_management',
+  Leave: 'leave_management',
+  Payroll: 'payroll',
+  'Salary Slip': 'payslips',
+  Policy: 'policy_management',
+  Notifications: 'notifications',
+  Performance: 'performance',
+  'Performance Review': 'performance_reviews',
+  Reports: 'basic_reports',
+  Report: 'basic_reports',
+  Recruitment: 'recruitment',
+  Feedback: 'feedback',
+  'Complaint Box': 'complaint_box',
+  Grievance: 'grievance',
+  'Help & Support': 'helpdesk_support'
+}
+const slugifyModuleKey = (value = '') => String(value || '').trim().toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+const toRoleModuleItem = (item) => ({
+  key: featureKeyByModuleLabel[item.label] || item.key || slugifyModuleKey(item.label),
+  label: item.label
+})
 const moduleItemsByRole = {
-  company_admin: companyAdminNavItems.map((item) => item.label),
-  hr: hrNavItems.map((item) => item.label),
-  manager: managerNavItems.map((item) => item.label),
-  employee: employeeNavItems.map((item) => item.label)
+  company_admin: companyAdminNavItems.map(toRoleModuleItem),
+  hr: hrNavItems.map(toRoleModuleItem),
+  manager: managerNavItems.map(toRoleModuleItem),
+  employee: employeeNavItems.map(toRoleModuleItem)
 }
 const defaultUsageLimits = {
   maxEmployees: 500,
@@ -124,8 +133,9 @@ const usageLimitLabels = {
 
 function FeatureManagementModulePage() {
   const { pathname } = useLocation()
-  const [flags, setFlags] = useState(defaultFlags)
-  const [baselineFlags, setBaselineFlags] = useState(defaultFlags)
+  const [flags, setFlags] = useState({})
+  const [baselineFlags, setBaselineFlags] = useState({})
+  const [featureCatalog, setFeatureCatalog] = useState([])
   const [filter, setFilter] = useState('all')
   const [companies, setCompanies] = useState([])
   const [selectedCompanyId, setSelectedCompanyId] = useState('')
@@ -149,6 +159,18 @@ function FeatureManagementModulePage() {
   const showModuleEnableDisableContent = pathname === `${featureModuleRoot}/module-enable-disable`
   const showUsageLimitsMinimalContent = pathname === `${featureModuleRoot}/usage-limits`
   const showMinimalTabContent = false
+  const featureCatalogByKey = useMemo(
+    () => featureCatalog.reduce((acc, feature) => {
+      acc[feature.key] = feature
+      return acc
+    }, {}),
+    [featureCatalog]
+  )
+  const isCompanyFeatureAvailable = (key) => {
+    const feature = featureCatalogByKey[key]
+    if (!feature || !flags[key]) return false
+    return !feature.parent || Boolean(flags[feature.parent])
+  }
 
   const loadCompanies = async () => {
     try {
@@ -164,7 +186,12 @@ function FeatureManagementModulePage() {
     try {
       const res = await getFeatureFlags(companyId)
       const values = res?.data?.value && typeof res.data.value === 'object' ? res.data.value : {}
-      const next = { ...defaultFlags, ...values }
+      const catalog = Array.isArray(res?.data?.catalog) ? res.data.catalog : []
+      const next = catalog.reduce((acc, feature) => {
+        acc[feature.key] = Boolean(values[feature.key])
+        return acc
+      }, {})
+      setFeatureCatalog(catalog)
       setFlags(next)
       setBaselineFlags(next)
     } catch (error) {
@@ -177,8 +204,9 @@ function FeatureManagementModulePage() {
   useEffect(() => { loadCompanies() }, [])
   useEffect(() => {
     if (!selectedCompanyId) {
-      setFlags(defaultFlags)
-      setBaselineFlags(defaultFlags)
+      setFlags({})
+      setBaselineFlags({})
+      setFeatureCatalog([])
       return
     }
     load(selectedCompanyId)
@@ -191,20 +219,33 @@ function FeatureManagementModulePage() {
       setRoleModuleBaseline({})
       return
     }
+
+    let cancelled = false
     const roleModules = moduleItemsByRole[selectedRole] || []
-    const defaults = roleModules.reduce((acc, moduleName) => {
-      acc[moduleName] = true
+    const defaults = roleModules.reduce((acc, moduleItem) => {
+      acc[moduleItem.key] = true
       return acc
     }, {})
-    const storageKey = `feature-module-access:${selectedCompanyId}:${selectedRole}`
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(storageKey) || '{}')
-      const next = { ...defaults, ...(saved && typeof saved === 'object' ? saved : {}) }
-      setRoleModuleFlags(next)
-      setRoleModuleBaseline(next)
-    } catch (_error) {
-      setRoleModuleFlags(defaults)
-      setRoleModuleBaseline(defaults)
+
+    const loadRoleModuleAccess = async () => {
+      try {
+        const res = await getRoleModuleAccess(selectedCompanyId, selectedRole)
+        if (cancelled) return
+        const saved = res?.data?.value && typeof res.data.value === 'object' ? res.data.value : {}
+        const next = { ...defaults, ...saved }
+        setRoleModuleFlags(next)
+        setRoleModuleBaseline(next)
+      } catch (error) {
+        if (cancelled) return
+        setRoleModuleFlags(defaults)
+        setRoleModuleBaseline(defaults)
+        setToast({ type: 'error', message: error?.response?.data?.message || 'Failed to load role module access' })
+      }
+    }
+
+    loadRoleModuleAccess()
+    return () => {
+      cancelled = true
     }
   }, [selectedCompanyId, selectedRole, showModuleEnableDisableContent])
   useEffect(() => {
@@ -214,38 +255,57 @@ function FeatureManagementModulePage() {
       setUsageLimitBaseline(defaultUsageLimits)
       return
     }
-    const storageKey = `feature-usage-limits:${selectedCompanyId}`
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(storageKey) || '{}')
-      const next = { ...defaultUsageLimits, ...(saved && typeof saved === 'object' ? saved : {}) }
-      setUsageLimits(next)
-      setUsageLimitBaseline(next)
-    } catch (_error) {
-      setUsageLimits(defaultUsageLimits)
-      setUsageLimitBaseline(defaultUsageLimits)
+
+    let cancelled = false
+    const loadUsageLimits = async () => {
+      try {
+        const res = await getUsageLimits(selectedCompanyId)
+        if (cancelled) return
+        const saved = res?.data?.value && typeof res.data.value === 'object' ? res.data.value : {}
+        const next = { ...defaultUsageLimits, ...saved }
+        setUsageLimits(next)
+        setUsageLimitBaseline(next)
+      } catch (error) {
+        if (cancelled) return
+        setUsageLimits(defaultUsageLimits)
+        setUsageLimitBaseline(defaultUsageLimits)
+        setToast({ type: 'error', message: error?.response?.data?.message || 'Failed to load usage limits' })
+      }
+    }
+
+    loadUsageLimits()
+    return () => {
+      cancelled = true
     }
   }, [selectedCompanyId, showUsageLimitsMinimalContent])
 
   const rows = useMemo(() => {
-    const allRows = Object.keys(labels).map((key) => ({
-      key,
-      label: labels[key],
-      status: flags[key] ? 'Enabled' : 'Disabled'
+    const allRows = featureCatalog.map((feature) => ({
+      key: feature.key,
+      label: feature.label,
+      category: feature.category || 'General',
+      type: feature.type === 'module' ? 'Module' : 'Feature',
+      parentKey: feature.parent || '',
+      parentLabel: feature.parent ? featureCatalogByKey[feature.parent]?.label || feature.parent : '-',
+      status: flags[feature.key] ? (feature.parent && !flags[feature.parent] ? 'Parent Off' : 'Enabled') : 'Disabled',
+      active: Boolean(flags[feature.key]) && (!feature.parent || Boolean(flags[feature.parent]))
     }))
     const byStatus = filter === 'enabled'
-      ? allRows.filter((item) => item.status === 'Enabled')
+      ? allRows.filter((item) => item.active)
       : filter === 'disabled'
-        ? allRows.filter((item) => item.status === 'Disabled')
+        ? allRows.filter((item) => !item.active)
         : allRows
     return byStatus
-  }, [flags, filter])
+  }, [featureCatalog, featureCatalogByKey, flags, filter])
 
-  const totalFeatures = Object.keys(labels).length
-  const enabledCount = Object.values(flags).filter(Boolean).length
+  const totalFeatures = featureCatalog.length
+  const moduleCount = featureCatalog.filter((feature) => feature.type === 'module').length
+  const childFeatureCount = totalFeatures - moduleCount
+  const enabledCount = featureCatalog.filter((feature) => isCompanyFeatureAvailable(feature.key)).length
   const disabledCount = totalFeatures - enabledCount
   const hasPendingChanges = useMemo(
-    () => Object.keys(labels).some((key) => Boolean(flags[key]) !== Boolean(baselineFlags[key])),
-    [flags, baselineFlags]
+    () => featureCatalog.some((feature) => Boolean(flags[feature.key]) !== Boolean(baselineFlags[feature.key])),
+    [featureCatalog, flags, baselineFlags]
   )
 
   const save = async () => {
@@ -266,30 +326,39 @@ function FeatureManagementModulePage() {
   }
 
   const setAllFlags = (nextValue) => {
-    const updated = Object.keys(labels).reduce((acc, key) => {
-      acc[key] = nextValue
+    const updated = featureCatalog.reduce((acc, feature) => {
+      acc[feature.key] = nextValue
       return acc
     }, {})
     setFlags(updated)
   }
   const roleModuleRows = useMemo(() => {
     const roleModules = moduleItemsByRole[selectedRole] || []
-    return roleModules.map((name) => ({
-      name,
-      enabled: Boolean(roleModuleFlags[name])
-    }))
-  }, [selectedRole, roleModuleFlags])
+    return roleModules.map((moduleItem) => {
+      const feature = featureCatalogByKey[moduleItem.key] || {}
+      const featureEnabled = isCompanyFeatureAvailable(moduleItem.key)
+      const enabled = featureEnabled && Boolean(roleModuleFlags[moduleItem.key])
+      return {
+        key: moduleItem.key,
+        name: moduleItem.label,
+        type: feature.type === 'feature' ? 'Feature' : 'Module',
+        parentLabel: feature.parent ? featureCatalogByKey[feature.parent]?.label || feature.parent : '-',
+        featureEnabled,
+        enabled
+      }
+    })
+  }, [selectedRole, roleModuleFlags, flags, featureCatalogByKey])
   const roleModulesChanged = useMemo(
     () => Object.keys(roleModuleFlags).some((name) => Boolean(roleModuleFlags[name]) !== Boolean(roleModuleBaseline[name])),
     [roleModuleFlags, roleModuleBaseline]
   )
   const setAllRoleModules = (nextValue) => {
     setRoleModuleFlags((prev) => Object.keys(prev).reduce((acc, name) => {
-      acc[name] = nextValue
+      acc[name] = nextValue && isCompanyFeatureAvailable(name)
       return acc
     }, {}))
   }
-  const saveRoleModuleAccess = () => {
+  const saveRoleModuleAccess = async () => {
     if (!selectedCompanyId) {
       setToast({ type: 'error', message: 'Please select a company first' })
       return
@@ -298,10 +367,13 @@ function FeatureManagementModulePage() {
       setToast({ type: 'error', message: 'Please select a role first' })
       return
     }
-    const storageKey = `feature-module-access:${selectedCompanyId}:${selectedRole}`
-    window.localStorage.setItem(storageKey, JSON.stringify(roleModuleFlags))
-    setRoleModuleBaseline(roleModuleFlags)
-    setToast({ type: 'success', message: 'Role module access saved successfully' })
+    try {
+      await updateRoleModuleAccess(selectedCompanyId, selectedRole, roleModuleFlags)
+      setRoleModuleBaseline(roleModuleFlags)
+      setToast({ type: 'success', message: 'Role module access saved successfully' })
+    } catch (error) {
+      setToast({ type: 'error', message: error?.response?.data?.message || 'Failed to save role module access' })
+    }
   }
   const usageLimitErrors = useMemo(
     () => Object.entries(usageLimits).reduce((acc, [key, value]) => {
@@ -331,7 +403,7 @@ function FeatureManagementModulePage() {
   }
   const resetUsageLimits = () => setUsageLimits(usageLimitBaseline)
   const restoreDefaultUsageLimits = () => setUsageLimits(defaultUsageLimits)
-  const saveUsageLimits = () => {
+  const saveUsageLimits = async () => {
     if (!selectedCompanyId) {
       setToast({ type: 'error', message: 'Please select a company first' })
       return
@@ -344,11 +416,14 @@ function FeatureManagementModulePage() {
       acc[key] = Number(usageLimits[key] || 0)
       return acc
     }, {})
-    const storageKey = `feature-usage-limits:${selectedCompanyId}`
-    window.localStorage.setItem(storageKey, JSON.stringify(payload))
-    setUsageLimits(payload)
-    setUsageLimitBaseline(payload)
-    setToast({ type: 'success', message: 'Usage limits saved successfully' })
+    try {
+      await updateUsageLimits(selectedCompanyId, payload)
+      setUsageLimits(payload)
+      setUsageLimitBaseline(payload)
+      setToast({ type: 'success', message: 'Usage limits saved successfully' })
+    } catch (error) {
+      setToast({ type: 'error', message: error?.response?.data?.message || 'Failed to save usage limits' })
+    }
   }
 
   return (
@@ -418,23 +493,28 @@ function FeatureManagementModulePage() {
                   <thead>
                     <tr>
                       <th>Module</th>
+                      <th>Type</th>
+                      <th>Parent</th>
                       <th>Status</th>
                       <th>Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {roleModuleRows.map((row) => (
-                      <tr key={row.name}>
+                      <tr key={row.key}>
                         <td>{row.name}</td>
+                        <td>{row.type}</td>
+                        <td>{row.parentLabel}</td>
                         <td>
-                          <span className={`badge ${row.enabled ? 'badge-success' : 'badge-neutral'}`}>
-                            {row.enabled ? 'Enabled' : 'Disabled'}
+                          <span className={`badge ${row.featureEnabled && row.enabled ? 'badge-success' : 'badge-neutral'}`}>
+                            {!row.featureEnabled ? 'Unavailable' : row.enabled ? 'Enabled' : 'Disabled'}
                           </span>
                         </td>
                         <td>
                           <Button
                             variant={row.enabled ? 'danger' : 'ghost'}
-                            onClick={() => setRoleModuleFlags((prev) => ({ ...prev, [row.name]: !prev[row.name] }))}
+                            disabled={!row.featureEnabled}
+                            onClick={() => setRoleModuleFlags((prev) => ({ ...prev, [row.key]: !prev[row.key] }))}
                           >
                             {row.enabled ? 'Disable' : 'Enable'}
                           </Button>
@@ -520,7 +600,7 @@ function FeatureManagementModulePage() {
           {toast.message ? <div className={`toast toast-${toast.type}`}>{toast.message}</div> : null}
 
           <div className="stats-grid premium-stats-grid">
-            <StatCard title="Total Features" value={String(totalFeatures)} trend="Platform controls" trendTone="info" />
+            <StatCard title="Total Items" value={String(totalFeatures)} trend={`${moduleCount} modules / ${childFeatureCount} features`} trendTone="info" />
             <StatCard title="Enabled" value={String(enabledCount)} trend="Currently active" trendTone="success" />
             <StatCard title="Disabled" value={String(disabledCount)} trend="Needs review" trendTone={disabledCount ? 'warning' : 'info'} />
             <StatCard title="Pending Changes" value={hasPendingChanges ? 'Yes' : 'No'} trend={hasPendingChanges ? 'Unsaved edits present' : 'All changes saved'} trendTone={hasPendingChanges ? 'warning' : 'success'} />
@@ -539,7 +619,7 @@ function FeatureManagementModulePage() {
                 value={filter}
                 onChange={setFilter}
                 options={[
-                  { value: 'all', label: 'All Features' },
+                  { value: 'all', label: 'All Items' },
                   { value: 'enabled', label: 'Enabled' },
                   { value: 'disabled', label: 'Disabled' }
                 ]}
@@ -564,7 +644,10 @@ function FeatureManagementModulePage() {
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>Feature</th>
+                      <th>Name</th>
+                      <th>Type</th>
+                      <th>Parent Module</th>
+                      <th>Category</th>
                       <th>Status</th>
                       <th>Action</th>
                     </tr>
@@ -573,8 +656,11 @@ function FeatureManagementModulePage() {
                     {rows.map((row) => (
                       <tr key={row.key}>
                         <td>{row.label}</td>
+                        <td>{row.type}</td>
+                        <td>{row.parentLabel}</td>
+                        <td>{row.category}</td>
                         <td>
-                          <span className={`badge ${flags[row.key] ? 'badge-success' : 'badge-neutral'}`}>
+                          <span className={`badge ${row.active ? 'badge-success' : 'badge-neutral'}`}>
                             {row.status}
                           </span>
                         </td>

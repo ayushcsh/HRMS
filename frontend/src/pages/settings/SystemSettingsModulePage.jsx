@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import PageHeader from '../../components/ui/PageHeader'
 import Button from '../../components/ui/Button'
 import FilterDropdown from '../../components/ui/FilterDropdown'
 import FormInput from '../../components/ui/FormInput'
+import { listSystemSettings, saveSystemSetting } from '../../api/systemSettingsApi'
 import { setDateFormat } from '../../utils/dateFormat'
-
-const SYSTEM_SETTINGS_STORAGE_KEY = 'hrms_frontend_system_settings_v1'
 
 const settingSections = [
   {
@@ -81,44 +80,40 @@ const settingSections = [
 ]
 
 const initialValues = {
-  general_settings: { appName: 'HRMS Pro', supportEmail: 'support@hrmspro.com' },
-  email_settings: { smtpHost: 'smtp.gmail.com', smtpPort: 587 },
-  sms_settings: { provider: 'Twilio', senderId: 'HRMS' },
-  whatsapp_settings: { provider: 'Meta Cloud API', phoneNumberId: 'WHATSAPP-001' },
-  notification_templates: { welcome: 'Welcome to HRMS. Your account is now active.' },
+  general_settings: { appName: 'HRMS Pro', supportEmail: 'support@hrmspro.com', supportPhone: '', businessEmail: '' },
+  email_settings: { enabled: false, smtpHost: 'smtp.gmail.com', smtpPort: 587, smtpUser: '', smtpPassword: '', fromEmail: 'no-reply@hrmspro.com', fromName: 'HRMS Pro', secure: false },
+  sms_settings: { enabled: false, provider: 'Twilio', senderId: 'HRMS', accountSid: '', apiKey: '' },
+  whatsapp_settings: { enabled: false, provider: 'Meta Cloud API', phoneNumberId: 'WHATSAPP-001', businessAccountId: '', accessToken: '' },
+  notification_templates: { welcome: 'Welcome to HRMS. Your account is now active.', passwordReset: 'Use the secure reset link to update your password.', invoiceGenerated: 'A new invoice is available in your billing workspace.', maintenanceNotice: 'The platform is currently under scheduled maintenance.' },
   timezone_settings: { timezone: 'Asia/Kolkata' },
   currency_settings: { currency: 'INR' },
   language_settings: { defaultLanguage: 'en' },
   theme_management: { theme: 'light' },
-  branding_settings: { primaryColor: '#4f67f7' },
+  branding_settings: { primaryColor: '#4f67f7', logoUrl: '', faviconUrl: '' },
   date_format: { format: 'DD-MM-YYYY' },
-  file_upload_limits: { maxMb: 25 },
-  maintenance_mode: { enabled: false },
-  application_version: { version: 'v2.1.0' }
+  file_upload_limits: { maxMb: 25, allowedFileTypes: 'pdf,doc,docx,xls,xlsx,png,jpg,jpeg' },
+  maintenance_mode: { enabled: false, message: 'The platform is currently under scheduled maintenance. Please try again later.', startsAt: '', endsAt: '' },
+  application_version: { version: 'v2.1.0', releaseChannel: 'stable' }
 }
 
-const getInitialValues = () => {
-  try {
-    const raw = localStorage.getItem(SYSTEM_SETTINGS_STORAGE_KEY)
-    const parsed = raw ? JSON.parse(raw) : null
-    return parsed?.values ? parsed.values : initialValues
-  } catch {
-    return initialValues
-  }
+const mergeSettings = (next = {}) => Object.entries(initialValues).reduce((acc, [sectionKey, defaults]) => {
+  acc[sectionKey] = { ...defaults, ...(next?.[sectionKey] || {}) }
+  return acc
+}, {})
+
+const toDateTimeLocal = (value) => {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 16)
+  const offset = date.getTimezoneOffset() * 60000
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16)
 }
 
 function SystemSettingsModulePage({ page }) {
-  const [values, setValues] = useState(getInitialValues)
+  const [values, setValues] = useState(() => mergeSettings(initialValues))
   const [toast, setToast] = useState({ type: '', message: '' })
-
-  const activeSectionKey = useMemo(() => {
-    const found = settingSections.find((section) => section.title === page)
-    return found?.key || settingSections[0].key
-  }, [page])
-
-  useEffect(() => {
-    localStorage.setItem(SYSTEM_SETTINGS_STORAGE_KEY, JSON.stringify({ values }))
-  }, [values])
+  const [loading, setLoading] = useState(false)
+  const [savingKey, setSavingKey] = useState('')
 
   useEffect(() => {
     if (!page) return
@@ -130,10 +125,37 @@ function SystemSettingsModulePage({ page }) {
     return () => clearTimeout(timer)
   }, [page])
 
-  const showSaved = (message) => {
-    setToast({ type: 'success', message })
-    setTimeout(() => setToast({ type: '', message: '' }), 1500)
+  const showToast = (type, message) => {
+    setToast({ type, message })
+    setTimeout(() => setToast({ type: '', message: '' }), 1800)
   }
+
+  const applySettingsPayload = (payload = {}) => {
+    const data = payload.data || {}
+    const nextValues = mergeSettings(data.settingsBySection || {})
+    setValues(nextValues)
+    const format = nextValues.date_format?.format
+    if (format) setDateFormat(format)
+  }
+
+  useEffect(() => {
+    let mounted = true
+    const loadSettings = async () => {
+      setLoading(true)
+      try {
+        const payload = await listSystemSettings()
+        if (mounted) applySettingsPayload(payload)
+      } catch (error) {
+        if (mounted) showToast('error', error?.response?.data?.message || 'Failed to load system settings')
+      } finally {
+        if (mounted) setLoading(false)
+      }
+    }
+    loadSettings()
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   const updateValue = (sectionKey, field, value) => {
     setValues((prev) => ({
@@ -145,18 +167,32 @@ function SystemSettingsModulePage({ page }) {
     }))
   }
 
-  const saveSection = (section) => {
-    if (section.key === 'date_format') {
-      const format = values.date_format?.format
-      if (format) setDateFormat(format)
+  const saveSection = async (section) => {
+    if (savingKey) return
+    setSavingKey(section.key)
+    try {
+      const payload = await saveSystemSetting({ sectionKey: section.key, value: values[section.key] || {} })
+      applySettingsPayload(payload)
+      showToast('success', payload.message || `${section.title} saved`)
+    } catch (error) {
+      showToast('error', error?.response?.data?.message || `Failed to save ${section.title}`)
+    } finally {
+      setSavingKey('')
     }
-    showSaved(`${section.title} saved`)
   }
 
-  const saveAll = () => {
-    const format = values.date_format?.format
-    if (format) setDateFormat(format)
-    showSaved('All system settings saved')
+  const saveAll = async () => {
+    if (savingKey) return
+    setSavingKey('all')
+    try {
+      const payload = await saveSystemSetting({ settingsBySection: values })
+      applySettingsPayload(payload)
+      showToast('success', payload.message || 'All system settings saved')
+    } catch (error) {
+      showToast('error', error?.response?.data?.message || 'Failed to save system settings')
+    } finally {
+      setSavingKey('')
+    }
   }
 
   const renderFields = (section) => {
@@ -168,31 +204,52 @@ function SystemSettingsModulePage({ page }) {
           <div className="form-grid">
             <FormInput label="App Name" value={current.appName || ''} onChange={(e) => updateValue(section.key, 'appName', e.target.value)} />
             <FormInput label="Support Email" type="email" value={current.supportEmail || ''} onChange={(e) => updateValue(section.key, 'supportEmail', e.target.value)} />
+            <FormInput label="Support Phone" value={current.supportPhone || ''} onChange={(e) => updateValue(section.key, 'supportPhone', e.target.value)} />
+            <FormInput label="Business Email" type="email" value={current.businessEmail || ''} onChange={(e) => updateValue(section.key, 'businessEmail', e.target.value)} />
           </div>
         )
       case 'email_settings':
         return (
           <div className="form-grid">
+            <FilterDropdown label="Email Delivery" value={current.enabled ? 'enabled' : 'disabled'} onChange={(value) => updateValue(section.key, 'enabled', value === 'enabled')} options={[{ value: 'disabled', label: 'Disabled' }, { value: 'enabled', label: 'Enabled' }]} />
             <FormInput label="SMTP Host" value={current.smtpHost || ''} onChange={(e) => updateValue(section.key, 'smtpHost', e.target.value)} />
             <FormInput label="SMTP Port" type="number" value={current.smtpPort ?? 587} onChange={(e) => updateValue(section.key, 'smtpPort', Number(e.target.value))} />
+            <FormInput label="SMTP User" value={current.smtpUser || ''} onChange={(e) => updateValue(section.key, 'smtpUser', e.target.value)} />
+            <FormInput label="SMTP Password / App Password" type="password" value={current.smtpPassword || ''} onChange={(e) => updateValue(section.key, 'smtpPassword', e.target.value)} />
+            <FormInput label="From Email" type="email" value={current.fromEmail || ''} onChange={(e) => updateValue(section.key, 'fromEmail', e.target.value)} />
+            <FormInput label="From Name" value={current.fromName || ''} onChange={(e) => updateValue(section.key, 'fromName', e.target.value)} />
+            <FilterDropdown label="Secure TLS" value={current.secure ? 'enabled' : 'disabled'} onChange={(value) => updateValue(section.key, 'secure', value === 'enabled')} options={[{ value: 'disabled', label: 'Disabled' }, { value: 'enabled', label: 'Enabled' }]} />
           </div>
         )
       case 'sms_settings':
         return (
           <div className="form-grid">
+            <FilterDropdown label="SMS Delivery" value={current.enabled ? 'enabled' : 'disabled'} onChange={(value) => updateValue(section.key, 'enabled', value === 'enabled')} options={[{ value: 'disabled', label: 'Disabled' }, { value: 'enabled', label: 'Enabled' }]} />
             <FormInput label="Provider" value={current.provider || ''} onChange={(e) => updateValue(section.key, 'provider', e.target.value)} />
             <FormInput label="Sender ID" value={current.senderId || ''} onChange={(e) => updateValue(section.key, 'senderId', e.target.value)} />
+            <FormInput label="Account SID / Client ID" value={current.accountSid || ''} onChange={(e) => updateValue(section.key, 'accountSid', e.target.value)} />
+            <FormInput label="API Key" type="password" value={current.apiKey || ''} onChange={(e) => updateValue(section.key, 'apiKey', e.target.value)} />
           </div>
         )
       case 'whatsapp_settings':
         return (
           <div className="form-grid">
+            <FilterDropdown label="WhatsApp Delivery" value={current.enabled ? 'enabled' : 'disabled'} onChange={(value) => updateValue(section.key, 'enabled', value === 'enabled')} options={[{ value: 'disabled', label: 'Disabled' }, { value: 'enabled', label: 'Enabled' }]} />
             <FormInput label="Provider" value={current.provider || ''} onChange={(e) => updateValue(section.key, 'provider', e.target.value)} />
             <FormInput label="Phone Number ID" value={current.phoneNumberId || ''} onChange={(e) => updateValue(section.key, 'phoneNumberId', e.target.value)} />
+            <FormInput label="Business Account ID" value={current.businessAccountId || ''} onChange={(e) => updateValue(section.key, 'businessAccountId', e.target.value)} />
+            <FormInput label="Access Token" type="password" value={current.accessToken || ''} onChange={(e) => updateValue(section.key, 'accessToken', e.target.value)} />
           </div>
         )
       case 'notification_templates':
-        return <FormInput label="Welcome Template" value={current.welcome || ''} onChange={(e) => updateValue(section.key, 'welcome', e.target.value)} />
+        return (
+          <div className="form-grid">
+            <FormInput label="Welcome Template" value={current.welcome || ''} onChange={(e) => updateValue(section.key, 'welcome', e.target.value)} />
+            <FormInput label="Password Reset Template" value={current.passwordReset || ''} onChange={(e) => updateValue(section.key, 'passwordReset', e.target.value)} />
+            <FormInput label="Invoice Template" value={current.invoiceGenerated || ''} onChange={(e) => updateValue(section.key, 'invoiceGenerated', e.target.value)} />
+            <FormInput label="Maintenance Notice" value={current.maintenanceNotice || ''} onChange={(e) => updateValue(section.key, 'maintenanceNotice', e.target.value)} />
+          </div>
+        )
       case 'timezone_settings':
         return (
           <FilterDropdown
@@ -247,7 +304,13 @@ function SystemSettingsModulePage({ page }) {
           />
         )
       case 'branding_settings':
-        return <FormInput label="Primary Color" type="color" value={current.primaryColor || '#4f67f7'} onChange={(e) => updateValue(section.key, 'primaryColor', e.target.value)} />
+        return (
+          <div className="form-grid">
+            <FormInput label="Primary Color" type="color" value={current.primaryColor || '#4f67f7'} onChange={(e) => updateValue(section.key, 'primaryColor', e.target.value)} />
+            <FormInput label="Logo URL" value={current.logoUrl || ''} onChange={(e) => updateValue(section.key, 'logoUrl', e.target.value)} />
+            <FormInput label="Favicon URL" value={current.faviconUrl || ''} onChange={(e) => updateValue(section.key, 'faviconUrl', e.target.value)} />
+          </div>
+        )
       case 'date_format':
         return (
           <FilterDropdown
@@ -262,60 +325,52 @@ function SystemSettingsModulePage({ page }) {
           />
         )
       case 'file_upload_limits':
-        return <FormInput label="Max Upload Size (MB)" type="number" value={current.maxMb ?? 25} onChange={(e) => updateValue(section.key, 'maxMb', Number(e.target.value))} />
+        return (
+          <div className="form-grid">
+            <FormInput label="Max Upload Size (MB)" type="number" value={current.maxMb ?? 25} onChange={(e) => updateValue(section.key, 'maxMb', Number(e.target.value))} />
+            <FormInput label="Allowed File Types" value={current.allowedFileTypes || ''} onChange={(e) => updateValue(section.key, 'allowedFileTypes', e.target.value)} />
+          </div>
+        )
       case 'maintenance_mode':
         return (
-          <FilterDropdown
-            label="Maintenance Mode"
-            value={current.enabled ? 'enabled' : 'disabled'}
-            onChange={(value) => updateValue(section.key, 'enabled', value === 'enabled')}
-            options={[
-              { value: 'disabled', label: 'Disabled' },
-              { value: 'enabled', label: 'Enabled' }
-            ]}
-          />
+          <div className="form-grid">
+            <FilterDropdown
+              label="Maintenance Mode"
+              value={current.enabled ? 'enabled' : 'disabled'}
+              onChange={(value) => updateValue(section.key, 'enabled', value === 'enabled')}
+              options={[
+                { value: 'disabled', label: 'Disabled' },
+                { value: 'enabled', label: 'Enabled' }
+              ]}
+            />
+            <FormInput label="Maintenance Message" value={current.message || ''} onChange={(e) => updateValue(section.key, 'message', e.target.value)} />
+            <FormInput label="Starts At" type="datetime-local" value={toDateTimeLocal(current.startsAt)} onChange={(e) => updateValue(section.key, 'startsAt', e.target.value)} />
+            <FormInput label="Ends At" type="datetime-local" value={toDateTimeLocal(current.endsAt)} onChange={(e) => updateValue(section.key, 'endsAt', e.target.value)} />
+          </div>
         )
       case 'application_version':
-        return <FormInput label="Application Version" value={current.version || ''} onChange={(e) => updateValue(section.key, 'version', e.target.value)} />
+        return (
+          <div className="form-grid">
+            <FormInput label="Application Version" value={current.version || ''} onChange={(e) => updateValue(section.key, 'version', e.target.value)} />
+            <FilterDropdown label="Release Channel" value={current.releaseChannel || 'stable'} onChange={(value) => updateValue(section.key, 'releaseChannel', value)} options={[{ value: 'stable', label: 'Stable' }, { value: 'beta', label: 'Beta' }, { value: 'internal', label: 'Internal' }]} />
+          </div>
+        )
       default:
         return null
     }
   }
 
-  const sectionSummary = [
-    { label: 'Sections', value: settingSections.length },
-    { label: 'Active Section', value: settingSections.find((section) => section.key === activeSectionKey)?.title || 'General Settings' },
-    { label: 'Storage Key', value: 'Local frontend state' }
-  ]
-
   return (
     <section className="section-layout system-settings-page">
       <PageHeader
         title="System Settings"
-        description="All platform settings are organized into stacked sections on one page."
+        description="Persist platform configuration in MongoDB and apply operational controls from one place."
         breadcrumb={['Super Admin', 'System Settings']}
-        primaryActionLabel="Save All"
+        primaryActionLabel={savingKey === 'all' ? 'Saving...' : 'Save All'}
         onPrimaryAction={saveAll}
       />
 
       {toast.message ? <div className={`toast toast-${toast.type}`}>{toast.message}</div> : null}
-
-      <div className="panel system-settings-hero-panel">
-        <div>
-          <h3>One-page settings workspace</h3>
-          <p style={{ color: 'var(--muted)', margin: '8px 0 0' }}>
-            No tabs, no switching. Everything is visible in dedicated sections so the page is easier to scan and update.
-          </p>
-        </div>
-        <div className="system-settings-summary">
-          {sectionSummary.map((item) => (
-            <div key={item.label} className="system-settings-summary-item">
-              <span>{item.label}</span>
-              <strong>{item.value}</strong>
-            </div>
-          ))}
-        </div>
-      </div>
 
       <div className="system-settings-stack">
         {settingSections.map((section) => (
@@ -325,7 +380,9 @@ function SystemSettingsModulePage({ page }) {
                 <h3>{section.title}</h3>
                 <p>{section.description}</p>
               </div>
-              <Button variant="ghost" onClick={() => saveSection(section)}>Save Section</Button>
+              <Button variant="ghost" disabled={loading || Boolean(savingKey)} onClick={() => saveSection(section)}>
+                {savingKey === section.key ? 'Saving...' : 'Save Section'}
+              </Button>
             </div>
             {renderFields(section)}
           </article>

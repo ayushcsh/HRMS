@@ -70,6 +70,8 @@ function EmployeeDashboardPage() {
   const attendance = data?.todayAttendanceStatus
   const monthly = data?.thisMonthAttendanceSummary
   const leaveBalance = data?.leaveBalance
+  const displayName = data?.profile?.name || 'there'
+  const displayMonth = data?.currentMonthLabel || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
   const stats = [
     {
       title: 'Attendance',
@@ -119,7 +121,7 @@ function EmployeeDashboardPage() {
     <section className="section-layout dashboard-premium employee-orbit employee-orbit-v2">
       <div className="panel orbit-hello">
         <div>
-          <h2>{getGreeting()}, John!</h2>
+          <h2>{getGreeting()}, {displayName}!</h2>
           <p>Here's what's happening with your work today.</p>
         </div>
         <div className="actions-row">
@@ -136,7 +138,7 @@ function EmployeeDashboardPage() {
           <article className="panel">
             <div className="panel-head">
               <h3>This Month Attendance</h3>
-              <span className="badge badge-info">May 2024</span>
+              <span className="badge badge-info">{displayMonth}</span>
             </div>
             <div className="orbit-calendar">
               {calendarRows.map((row, ridx) => row.map((cell, cidx) => (

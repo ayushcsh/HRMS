@@ -9,7 +9,7 @@ import EmptyState from '../components/ui/EmptyState'
 import StatCard from '../components/ui/StatCard'
 import FilterDropdown from '../components/ui/FilterDropdown'
 import CompanyAdminEmployeesPage from './CompanyAdminEmployeesPage'
-import { fetchCompanies, getCompanyById } from '../api/companyManagementApi'
+import { getLeavePolicy as getCompanyLeavePolicy } from '../api/adminLeaveApi'
 import {
   addHoliday,
   deleteHoliday,
@@ -64,6 +64,7 @@ function CompanyAdminSettingsPage() {
   const [selectedCompanyId, setSelectedCompanyId] = useState('')
   const [branchOptions, setBranchOptions] = useState([{ value: '', label: 'Select Branch' }])
   const [selectedBranchId, setSelectedBranchId] = useState('')
+  const [companyBranches, setCompanyBranches] = useState([])
   const [settingsTab, setSettingsTab] = useState('company-settings')
   const [upgradePlanType, setUpgradePlanType] = useState('growth')
   const [planRequestHistory, setPlanRequestHistory] = useState(() => {
@@ -87,7 +88,7 @@ function CompanyAdminSettingsPage() {
 
   const hrProfileDetails = useMemo(() => ([
     { label: 'Name', value: currentUser?.name || currentUser?.fullName || 'HR Manager' },
-    { label: 'Email', value: currentUser?.email || 'hr@demo.com' },
+    { label: 'Email', value: currentUser?.email || '' },
     { label: 'Role', value: currentUser?.role || 'hr' },
     { label: 'Phone', value: currentUser?.phone || '+91-9876543201' },
     { label: 'Employee ID', value: currentUser?.employeeId || currentUser?.empId || 'HR001' },
@@ -119,17 +120,42 @@ function CompanyAdminSettingsPage() {
     setLoading(true)
     setError('')
     try {
-      const res = await getAdminSettings()
-      const apiData = res?.data || {}
+      const [settingsRes, leavePolicyRes] = await Promise.allSettled([
+        getAdminSettings(),
+        getCompanyLeavePolicy()
+      ])
+      const apiData = settingsRes.status === 'fulfilled' ? settingsRes.value?.data || {} : {}
+      const leavePolicy = leavePolicyRes.status === 'fulfilled'
+        ? leavePolicyRes.value?.data || {}
+        : apiData.leavePolicy || {}
+      const companyProfile = { ...defaultState.companyProfile, ...(apiData.companyProfile || {}) }
+      const branches = Array.isArray(apiData.companyProfile?.branches) ? apiData.companyProfile.branches : []
       setData({
-        companyProfile: { ...defaultState.companyProfile, ...(apiData.companyProfile || {}) },
+        companyProfile,
         officeTiming: { ...defaultState.officeTiming, ...(apiData.officeTiming || {}) },
         workingDays: Array.isArray(apiData.workingDays) ? apiData.workingDays : defaultState.workingDays,
         attendanceRules: { ...defaultState.attendanceRules, ...(apiData.attendanceRules || {}) },
-        leavePolicy: { ...defaultState.leavePolicy, ...(apiData.leavePolicy || {}) },
+        leavePolicy: { ...defaultState.leavePolicy, ...leavePolicy },
         payrollSettings: { ...defaultState.payrollSettings, ...(apiData.payrollSettings || {}) },
         holidays: Array.isArray(apiData.holidays) ? apiData.holidays : []
       })
+      setCompanyBranches(branches)
+      setSelectedCompanyId(String(apiData.companyProfile?.id || apiData.companyProfile?._id || ''))
+      setCompanyOptions(
+        apiData.companyProfile?.id || apiData.companyProfile?._id
+          ? [{
+              value: String(apiData.companyProfile.id || apiData.companyProfile._id),
+              label: companyProfile.name || 'Current Company'
+            }]
+          : []
+      )
+      setBranchOptions([
+        { value: '', label: 'Select Branch' },
+        ...branches.map((branch) => ({
+          value: String(branch.id || branch._id || ''),
+          label: `${branch.name || 'Branch'}${branch.code ? ` (${branch.code})` : ''}`
+        })).filter((item) => item.value)
+      ])
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to load settings')
     } finally {
@@ -152,22 +178,6 @@ function CompanyAdminSettingsPage() {
       window.localStorage.setItem('hrms-company-plan-requests', JSON.stringify(planRequestHistory))
     } catch (_err) {}
   }, [planRequestHistory])
-
-  useEffect(() => {
-    const loadCompanyDirectory = async () => {
-      try {
-        const res = await fetchCompanies({ page: 1, limit: 200, search: '', status: 'all', plan: 'all' })
-        const options = (res?.items || []).map((company) => ({
-          value: String(company.id || company._id || ''),
-          label: `${company.companyName || 'Company'}${company.companyCode ? ` (${company.companyCode})` : ''}`
-        })).filter((item) => item.value)
-        setCompanyOptions(options)
-      } catch (_err) {
-        setCompanyOptions([])
-      }
-    }
-    loadCompanyDirectory()
-  }, [])
 
   const stats = useMemo(() => ([
     { title: 'Working Days', value: String(data.workingDays.length || 0), trend: 'Configured weekly schedule' },
@@ -201,36 +211,30 @@ function CompanyAdminSettingsPage() {
   const onSelectCompany = async (value) => {
     setSelectedCompanyId(value)
     setSelectedBranchId('')
-    setBranchOptions([{ value: '', label: 'Select Branch' }])
+    setBranchOptions([
+      { value: '', label: 'Select Branch' },
+      ...companyBranches.map((branch) => ({
+        value: String(branch.id || branch._id || ''),
+        label: `${branch.name || 'Branch'}${branch.code ? ` (${branch.code})` : ''}`
+      })).filter((item) => item.value)
+    ])
+  }
+
+  const onSelectBranch = (value) => {
+    setSelectedBranchId(value)
     if (!value) return
 
-    try {
-      const res = await getCompanyById(value)
-      const company = res?.item || {}
-      const branches = Array.isArray(company.branches) ? company.branches : []
+    const branch = companyBranches.find((item) => String(item.id || item._id) === String(value))
+    if (!branch) return
 
-      setData((prev) => ({
-        ...prev,
-        companyProfile: {
-          ...prev.companyProfile,
-          name: company.companyName || prev.companyProfile.name,
-          email: company.email || prev.companyProfile.email,
-          phone: company.phone || prev.companyProfile.phone,
-          address: company.address || prev.companyProfile.address,
-          website: company.website || prev.companyProfile.website
-        }
-      }))
-
-      setBranchOptions([
-        { value: '', label: 'Select Branch' },
-        ...branches.map((branch) => ({
-          value: String(branch.id || branch._id || ''),
-          label: `${branch.name || 'Branch'}${branch.code ? ` (${branch.code})` : ''}`
-        })).filter((item) => item.value)
-      ])
-    } catch (_err) {
-      setBranchOptions([{ value: '', label: 'Select Branch' }])
-    }
+    setData((prev) => ({
+      ...prev,
+      companyProfile: {
+        ...prev.companyProfile,
+        phone: branch.phone || prev.companyProfile.phone,
+        address: branch.address || prev.companyProfile.address
+      }
+    }))
   }
 
   const submitPlanChangeRequest = () => {
@@ -556,7 +560,7 @@ function CompanyAdminSettingsPage() {
           <FilterDropdown
             label="Branch"
             value={selectedBranchId}
-            onChange={setSelectedBranchId}
+            onChange={onSelectBranch}
             options={branchOptions}
           />
           <FormInput

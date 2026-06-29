@@ -35,6 +35,7 @@ const companySchema = new mongoose.Schema(
     email: { type: String, required: true, trim: true, lowercase: true },
     phone: { type: String, required: true, trim: true },
     address: { type: String, trim: true, default: '' },
+    website: { type: String, trim: true, default: '' },
     city: { type: String, trim: true, default: '' },
     state: { type: String, trim: true, default: '' },
     country: { type: String, trim: true, default: '' },

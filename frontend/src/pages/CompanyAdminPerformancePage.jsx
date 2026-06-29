@@ -57,7 +57,13 @@ function CompanyAdminPerformancePage() {
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      load()
+    }, 250)
+    return () => clearTimeout(timer)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, cycle, status, employeeId])
   useEffect(() => {
     if (!toast) return undefined
     const t = setTimeout(() => setToast(null), 2800)

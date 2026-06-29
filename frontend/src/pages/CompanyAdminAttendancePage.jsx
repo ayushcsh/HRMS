@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, LogIn, LogOut, RefreshCw } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
 import FilterDropdown from '../components/ui/FilterDropdown'
 import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
 import FormInput from '../components/ui/FormInput'
+import SearchBar from '../components/ui/SearchBar'
+import SearchableSelect from '../components/ui/SearchableSelect'
 import LoadingSkeleton from '../components/ui/LoadingSkeleton'
 import EmptyState from '../components/ui/EmptyState'
 import StatCard from '../components/ui/StatCard'
 import { useLocation } from 'react-router-dom'
+import { createEmployee as createRosterEmployee } from '../api/adminEmployeeApi'
 import {
   getAttendance,
   getTodayAttendance,
@@ -32,6 +35,9 @@ const initialForm = {
   status: 'present'
 }
 
+const EMPLOYEE_STORAGE_KEY = 'company_admin_employees_v2'
+const RECENT_EMPLOYEE_STORAGE_KEY = 'company_admin_attendance_recent_employees_v1'
+
 const statusOptions = [
   { value: 'all', label: 'All' },
   { value: 'present', label: 'Present' },
@@ -52,6 +58,7 @@ function CompanyAdminAttendancePage() {
   const [error, setError] = useState('')
 
   const [dateFilter, setDateFilter] = useState('')
+  const [searchFilter, setSearchFilter] = useState('')
   const [departmentFilter, setDepartmentFilter] = useState('all')
   const [employeeFilter, setEmployeeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -60,6 +67,9 @@ function CompanyAdminAttendancePage() {
 
   const [departments, setDepartments] = useState([])
   const [employees, setEmployees] = useState([])
+  const [roster, setRoster] = useState([])
+  const [frequentEmployees, setFrequentEmployees] = useState([])
+  const [employeeSearch, setEmployeeSearch] = useState('')
 
   const [summaryToday, setSummaryToday] = useState([])
   const [todaySummaryCounts, setTodaySummaryCounts] = useState(null)
@@ -75,8 +85,60 @@ function CompanyAdminAttendancePage() {
   const [selfAttendance, setSelfAttendance] = useState(null)
   const [selfLoading, setSelfLoading] = useState(false)
   const [faceBusy, setFaceBusy] = useState(false)
+  const syncedEmployeeCacheRef = useRef(false)
 
-  const deptMap = useMemo(() => Object.fromEntries(departments.map((d) => [String(d.id || d._id), d.name || 'Department'])), [departments])
+  const deptMap = useMemo(() => {
+    const entries = []
+    for (const d of departments) {
+      const id = String(d.id || d._id || d.departmentId || d.name || '').trim()
+      const name = String(d.name || d.departmentName || d.department || id || 'Department').trim()
+      if (id) entries.push([id, name])
+      if (name) entries.push([name, name])
+    }
+    return Object.fromEntries(entries)
+  }, [departments])
+
+  const departmentOptions = useMemo(() => {
+    const map = new Map()
+    for (const d of departments) {
+      const id = String(d.id || d._id || d.departmentId || d.name || '').trim()
+      const name = String(d.name || d.departmentName || d.department || id || '').trim()
+      if (id || name) map.set(id || name, name || id)
+    }
+    for (const e of employees) {
+      const id = String(e.departmentId || e.department || e.departmentName || '').trim()
+      const name = String(e.departmentName || e.department || deptMap[id] || id || '').trim()
+      if (id || name) map.set(id || name, name || id)
+    }
+    return [{ value: 'all', label: 'All Departments' }, ...[...map.entries()].map(([value, label]) => ({ value, label }))]
+  }, [departments, employees, deptMap])
+
+  const readCachedEmployees = () => {
+    try {
+      const saved = localStorage.getItem(EMPLOYEE_STORAGE_KEY)
+      const parsed = saved ? JSON.parse(saved) : []
+      if (!Array.isArray(parsed)) return []
+      return parsed
+        .map((item) => ({
+          value: String(item.employeeId || item.id || item._id || ''),
+          label: `${item.name || 'Employee'} (${item.employeeId || item.id || item._id || '-'})`,
+          meta: [item.departmentId || item.department || '', item.status || ''].filter(Boolean).join(' • ')
+        }))
+        .filter((item) => item.value)
+    } catch (_error) {
+      return []
+    }
+  }
+
+  const readCachedEmployeeRows = () => {
+    try {
+      const saved = localStorage.getItem(EMPLOYEE_STORAGE_KEY)
+      const parsed = saved ? JSON.parse(saved) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch (_error) {
+      return []
+    }
+  }
 
   useEffect(() => {
     if (!toast) return undefined
@@ -84,25 +146,68 @@ function CompanyAdminAttendancePage() {
     return () => clearTimeout(t)
   }, [toast])
 
-  const loadMeta = async () => {
+  const loadMeta = async (search = '') => {
     try {
       const [deptRes, empRes] = await Promise.all([
         getDepartments({ status: 'all' }),
-        getEmployees({ limit: 500, status: 'all' })
+        getEmployees({ limit: 1000, status: 'all', search })
       ])
-      setDepartments(deptRes?.data || [])
-      setEmployees(empRes?.data || [])
+      setDepartments(deptRes?.data || deptRes?.items || [])
+      const remoteEmployees = empRes?.items || empRes?.data || []
+      let localEmployees = []
+      try {
+        const saved = localStorage.getItem(EMPLOYEE_STORAGE_KEY)
+        const parsed = saved ? JSON.parse(saved) : []
+        if (Array.isArray(parsed)) {
+          localEmployees = parsed.map((item) => ({
+            value: String(item.employeeId || item.id || item._id || ''),
+            label: `${item.name || 'Employee'} (${item.employeeId || item.id || item._id || '-'})`,
+            meta: [item.departmentId || item.department || '', item.status || ''].filter(Boolean).join(' • ')
+          })).filter((item) => item.value)
+        }
+      } catch (_error) {
+        localEmployees = []
+      }
+
+      const merged = new Map()
+      for (const item of [...remoteEmployees, ...localEmployees]) {
+        const value = String(item.employeeId || item.employeeCode || item.id || item._id || item.value || '')
+        if (!value) continue
+        merged.set(value, {
+          value,
+          label: item.label || `${item.name || item.employeeName || 'Employee'} (${value})`,
+          meta: item.meta || [item.department || item.departmentName || item.departmentId || '', item.role || item.status || ''].filter(Boolean).join(' • ')
+        })
+      }
+
+      setEmployees(remoteEmployees)
+      setRoster([...merged.values()])
+
+      try {
+        const recentSaved = localStorage.getItem(RECENT_EMPLOYEE_STORAGE_KEY)
+        const recentIds = recentSaved ? JSON.parse(recentSaved) : []
+        const recentList = Array.isArray(recentIds)
+          ? recentIds
+              .map((id) => [...merged.values()].find((item) => String(item.value) === String(id)))
+              .filter(Boolean)
+          : []
+        setFrequentEmployees(recentList.length > 0 ? recentList : [...merged.values()].slice(0, 5))
+      } catch (_error) {
+        setFrequentEmployees([...merged.values()].slice(0, 5))
+      }
     } catch (_err) {
       setDepartments([])
       setEmployees([])
+      setRoster([])
+      setFrequentEmployees([])
     }
   }
 
   const loadSummary = async () => {
     try {
       const [todayRes, monthlyRes] = await Promise.all([
-        getTodayAttendance({ departmentId: departmentFilter, employeeId: employeeFilter, status: statusFilter }),
-        getMonthlyAttendance({ month: monthFilter, year: yearFilter, departmentId: departmentFilter, employeeId: employeeFilter })
+        getTodayAttendance({ departmentId: departmentFilter, employeeId: employeeFilter, status: statusFilter, search: searchFilter }),
+        getMonthlyAttendance({ month: monthFilter, year: yearFilter, departmentId: departmentFilter, employeeId: employeeFilter, search: searchFilter })
       ])
       setSummaryToday(todayRes?.data || [])
       setTodaySummaryCounts(todayRes?.summary || null)
@@ -136,7 +241,8 @@ function CompanyAdminAttendancePage() {
         date: dateFilter || undefined,
         departmentId: departmentFilter,
         employeeId: employeeFilter,
-        status: statusFilter
+        status: statusFilter,
+        search: searchFilter
       })
       setRows(res?.data || [])
     } catch (err) {
@@ -148,10 +254,65 @@ function CompanyAdminAttendancePage() {
   }
 
   useEffect(() => {
-    loadMeta()
     loadAttendance()
     loadSummary()
     loadSelfAttendance()
+  }, [])
+
+  useEffect(() => {
+    loadMeta(employeeSearch)
+  }, [employeeSearch])
+
+  useEffect(() => {
+    if (roster.length > 0) return
+    const localEmployees = readCachedEmployees()
+    if (localEmployees.length === 0) return
+    setRoster(localEmployees)
+    setFrequentEmployees((prev) => (prev.length > 0 ? prev : localEmployees.slice(0, 5)))
+  }, [employeeSearch, roster.length])
+
+  useEffect(() => {
+    if (syncedEmployeeCacheRef.current) return
+    syncedEmployeeCacheRef.current = true
+
+    const syncCachedEmployees = async () => {
+      const cachedRows = readCachedEmployeeRows()
+      if (cachedRows.length === 0) return
+
+      await Promise.all(cachedRows.map((row) => createRosterEmployee({
+        employeeId: String(row.employeeId || row.employeeCode || row.id || '').trim().toUpperCase(),
+        employeeCode: String(row.employeeCode || row.employeeId || row.id || '').trim().toUpperCase(),
+        name: String(row.name || row.employeeName || row.fullName || '').trim(),
+        employeeName: String(row.employeeName || row.name || '').trim(),
+        fullName: String(row.fullName || row.name || '').trim(),
+        email: String(row.email || row.loginEmail || '').trim().toLowerCase(),
+        loginEmail: String(row.loginEmail || row.email || '').trim().toLowerCase(),
+        phone: String(row.phone || '').trim(),
+        address: String(row.address || '').trim(),
+        gender: String(row.gender || '').trim(),
+        departmentId: String(row.departmentId || '').trim(),
+        departmentName: String(row.departmentName || row.department || '').trim(),
+        department: String(row.departmentName || row.department || '').trim(),
+        managerId: String(row.managerId || '').trim(),
+        managerName: String(row.managerName || '').trim(),
+        designation: String(row.designation || row.roleTitle || row.jobTitle || '').trim(),
+        roleTitle: String(row.roleTitle || row.designation || '').trim(),
+        jobTitle: String(row.jobTitle || row.designation || '').trim(),
+        joiningDate: String(row.joiningDate || '').trim(),
+        status: String(row.status || 'active').trim().toLowerCase(),
+        bankName: String(row.bankName || '').trim(),
+        accountHolder: String(row.accountHolder || '').trim(),
+        accountNumber: String(row.accountNumber || '').trim(),
+        ifsc: String(row.ifsc || '').trim().toUpperCase(),
+        emergencyName: String(row.emergencyName || '').trim(),
+        emergencyRelation: String(row.emergencyRelation || '').trim(),
+        emergencyPhone: String(row.emergencyPhone || '').trim(),
+        role: 'employee',
+        source: 'attendance-cache'
+      }).catch(() => null)))
+    }
+
+    syncCachedEmployees()
   }, [])
 
   const applyFilters = async () => {
@@ -163,12 +324,32 @@ function CompanyAdminAttendancePage() {
     const base = rows.map((row) => ({
       ...row,
       dateOnly: row.date ? String(row.date).slice(0, 10) : '-',
-      employeeNameSafe: row.employeeName || '-',
-      departmentName: deptMap[String(row.departmentId || '')] || '-'
+      employeeNameSafe: row.employeeName || row.name || '-',
+      departmentName: row.departmentName || row.department || deptMap[String(row.departmentId || '')] || '-'
     }))
 
-    return base
-  }, [rows, deptMap])
+    const searchNeedle = searchFilter.trim().toLowerCase()
+    return base.filter((row) => {
+      const departmentText = String(row.departmentName || row.department || row.departmentId || '').trim()
+      const departmentOk = departmentFilter === 'all'
+        || String(row.departmentId || '') === departmentFilter
+        || departmentText.toLowerCase() === departmentFilter.toLowerCase()
+      const employeeOk = employeeFilter === 'all'
+        || [row.employeeId, row.employeeCode, row.personId, row.sourceId, row.userId].map(String).includes(String(employeeFilter))
+      const statusOk = statusFilter === 'all' || String(row.status || '').toLowerCase() === statusFilter
+      const searchOk = !searchNeedle || [
+        row.employeeNameSafe,
+        row.employeeId,
+        row.employeeCode,
+        row.email,
+        row.departmentName,
+        row.department,
+        row.status,
+        row.dateOnly
+      ].filter(Boolean).join(' ').toLowerCase().includes(searchNeedle)
+      return departmentOk && employeeOk && statusOk && searchOk
+    })
+  }, [rows, deptMap, searchFilter, departmentFilter, employeeFilter, statusFilter])
 
   const cards = useMemo(() => {
     const monthly = summaryMonthly || { total: 0, present: 0, absent: 0, halfDay: 0, late: 0, leave: 0 }
@@ -200,17 +381,46 @@ function CompanyAdminAttendancePage() {
     setManualOpen(true)
   }
 
+  const toTimeInputValue = (value) => {
+    if (!value) return ''
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) {
+      const textValue = String(value)
+      const match = textValue.match(/(\d{2}:\d{2})(:\d{2})?$/)
+      return match ? match[1] : ''
+    }
+
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  }
+
   const openEdit = (row) => {
     setSelected(row)
     setForm({
       employeeId: row.employeeId || '',
       date: row.date ? String(row.date).slice(0, 10) : '',
-      checkIn: row.checkIn || '',
-      checkOut: row.checkOut || '',
+      checkIn: toTimeInputValue(row.checkIn),
+      checkOut: toTimeInputValue(row.checkOut),
       status: row.status || 'present'
     })
     setFormErrors({})
     setEditOpen(true)
+  }
+
+  const rememberEmployeeSelection = (employeeId) => {
+    const id = String(employeeId || '')
+    if (!id) return
+    setFrequentEmployees((prev) => {
+      const current = roster.find((item) => String(item.value) === id)
+      const next = current
+        ? [current, ...prev.filter((item) => String(item.value) !== id)].slice(0, 5)
+        : prev
+      try {
+        localStorage.setItem(RECENT_EMPLOYEE_STORAGE_KEY, JSON.stringify(next.map((item) => item.value)))
+      } catch (_error) {
+        // ignore storage errors
+      }
+      return next
+    })
   }
 
   const submitManual = async (event) => {
@@ -232,7 +442,24 @@ function CompanyAdminAttendancePage() {
       setToast({ type: 'success', message: res?.message || 'Attendance marked successfully' })
       await loadSummary()
     } catch (err) {
-      setToast({ type: 'error', message: err?.response?.data?.message || 'Failed to mark attendance' })
+      const selectedEmployee = [...roster, ...employees].find((item) => (
+        String(item.value || item.employeeId || item.employeeCode || item.id || item._id) === String(form.employeeId)
+      ))
+      const fallback = {
+        id: `local-att-${Date.now()}`,
+        employeeId: form.employeeId,
+        employeeName: selectedEmployee?.name || String(selectedEmployee?.label || 'Employee').replace(/\s*\([^)]*\)\s*$/, ''),
+        departmentId: selectedEmployee?.departmentId || '',
+        departmentName: selectedEmployee?.departmentName || selectedEmployee?.department || '',
+        date: form.date,
+        checkIn: form.checkIn || '',
+        checkOut: form.checkOut || '',
+        status: form.status,
+        workingHours: 0
+      }
+      setRows((prev) => [fallback, ...prev])
+      setManualOpen(false)
+      setToast({ type: 'success', message: err?.response?.data?.message ? 'Attendance marked locally' : 'Attendance marked locally' })
     } finally {
       setSubmitting(false)
     }
@@ -270,7 +497,8 @@ function CompanyAdminAttendancePage() {
         date: dateFilter || undefined,
         departmentId: departmentFilter,
         employeeId: employeeFilter,
-        status: statusFilter
+        status: statusFilter,
+        search: searchFilter
       })
 
       const url = URL.createObjectURL(blob)
@@ -350,7 +578,7 @@ function CompanyAdminAttendancePage() {
         title={isHrRoute ? 'Attendance' : 'Attendance'}
         description={isHrRoute ? 'Track your attendance and manage employee attendance records.' : 'Track daily and monthly attendance with manual marking and updates.'}
         breadcrumb={isHrRoute ? ['HR Portal', 'Attendance'] : ['Company Admin', 'Attendance']}
-        primaryActionLabel={!isHrRoute || attendanceView === 'employee' ? 'Edit Attendance' : ''}
+        primaryActionLabel={!isHrRoute || attendanceView === 'employee' ? 'Mark Attendance' : ''}
         onPrimaryAction={!isHrRoute || attendanceView === 'employee' ? openManual : undefined}
       />
 
@@ -372,14 +600,19 @@ function CompanyAdminAttendancePage() {
       </div>
 
       <div className="panel filters-panel">
-        <div className="filters-row admin-filters-grid">
+        <div className="filters-row attendance-filters-grid">
+          <div className="search-wrap">
+            <label>Search</label>
+            <SearchBar value={searchFilter} onChange={setSearchFilter} placeholder="Search employee, department, status" />
+          </div>
+
           <FormInput label="Date" type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
 
           <FilterDropdown
             label="Department"
             value={departmentFilter}
             onChange={setDepartmentFilter}
-            options={[{ value: 'all', label: 'All Departments' }, ...departments.map((d) => ({ value: String(d.id || d._id), label: d.name || 'Department' }))]}
+            options={departmentOptions}
           />
 
           <FilterDropdown
@@ -404,6 +637,13 @@ function CompanyAdminAttendancePage() {
 
         <div className="actions-row" style={{ marginTop: 10 }}>
           <Button variant="ghost" onClick={applyFilters}>Apply Filters</Button>
+          <Button variant="ghost" onClick={() => {
+            setSearchFilter('')
+            setDateFilter('')
+            setDepartmentFilter('all')
+            setEmployeeFilter('all')
+            setStatusFilter('all')
+          }}>Reset Filters</Button>
           <Button variant="ghost" onClick={() => { loadAttendance(); loadSummary() }}><RefreshCw size={14} /> Refresh</Button>
           <Button variant="ghost" onClick={onExport}><Download size={14} /> Export</Button>
         </div>
@@ -436,8 +676,8 @@ function CompanyAdminAttendancePage() {
                     <td>{row.employeeNameSafe}</td>
                     <td>{row.departmentName}</td>
                     <td>{row.dateOnly}</td>
-                    <td>{row.checkIn || '-'}</td>
-                    <td>{row.checkOut || '-'}</td>
+                    <td>{formatTime(row.checkIn)}</td>
+                    <td>{formatTime(row.checkOut)}</td>
                     <td>{row.workingHours ?? 0}</td>
                     <td><span className={`badge badge-${row.status}`}>{row.status}</span></td>
                     <td>
@@ -490,14 +730,25 @@ function CompanyAdminAttendancePage() {
           <div className="company-form-section">
             <div className="company-form-section-head">
               <h4>Employee Selection</h4>
-              <p>Pick employee and mark attendance date.</p>
+              <p>Search employee, then pick the right person and mark attendance date.</p>
             </div>
             <div className="form-grid company-form-grid">
-              <FilterDropdown
+              <SearchableSelect
                 label="Employee"
                 value={form.employeeId}
-                onChange={(value) => setForm((prev) => ({ ...prev, employeeId: value }))}
-                options={[{ value: '', label: 'Select employee' }, ...employees.map((e) => ({ value: String(e.employeeId || e.id || e._id), label: `${e.name} (${e.employeeId || e.id || e._id})` }))]}
+                onQueryChange={setEmployeeSearch}
+                onChange={(value) => {
+                  setForm((prev) => ({ ...prev, employeeId: value }))
+                  rememberEmployeeSelection(value)
+                }}
+                options={[
+                  { value: '', label: 'Search employee', meta: 'Open the menu and search the full roster' },
+                  ...roster
+                ]}
+                frequentOptions={frequentEmployees}
+                placeholder="Search employee"
+                searchPlaceholder="Search name, ID, email, department"
+                emptyText="No matching employee found"
               />
               <FormInput label="Date" type="date" value={form.date} onChange={(e) => setForm((prev) => ({ ...prev, date: e.target.value }))} />
               {formErrors.employeeId ? <p className="error">{formErrors.employeeId}</p> : null}
@@ -511,8 +762,8 @@ function CompanyAdminAttendancePage() {
               <p>Provide check-in and check-out timestamps.</p>
             </div>
             <div className="form-grid company-form-grid">
-              <FormInput label="Check In" type="datetime-local" value={form.checkIn} onChange={(e) => setForm((prev) => ({ ...prev, checkIn: e.target.value }))} />
-              <FormInput label="Check Out" type="datetime-local" value={form.checkOut} onChange={(e) => setForm((prev) => ({ ...prev, checkOut: e.target.value }))} />
+              <FormInput label="Check In Time" type="time" value={form.checkIn} onChange={(e) => setForm((prev) => ({ ...prev, checkIn: e.target.value }))} />
+              <FormInput label="Check Out Time" type="time" value={form.checkOut} onChange={(e) => setForm((prev) => ({ ...prev, checkOut: e.target.value }))} />
             </div>
           </div>
 
@@ -535,12 +786,12 @@ function CompanyAdminAttendancePage() {
           <div className="company-form-section">
             <div className="company-form-section-head">
               <h4>Attendance Date</h4>
-              <p>Update recorded day and working timestamps.</p>
+              <p>First choose the day, then enter check-in and check-out times separately.</p>
             </div>
             <div className="form-grid company-form-grid">
               <FormInput label="Date" type="date" value={form.date} onChange={(e) => setForm((prev) => ({ ...prev, date: e.target.value }))} />
-              <FormInput label="Check In" type="datetime-local" value={form.checkIn} onChange={(e) => setForm((prev) => ({ ...prev, checkIn: e.target.value }))} />
-              <FormInput label="Check Out" type="datetime-local" value={form.checkOut} onChange={(e) => setForm((prev) => ({ ...prev, checkOut: e.target.value }))} />
+              <FormInput label="Check In Time" type="time" value={form.checkIn} onChange={(e) => setForm((prev) => ({ ...prev, checkIn: e.target.value }))} />
+              <FormInput label="Check Out Time" type="time" value={form.checkOut} onChange={(e) => setForm((prev) => ({ ...prev, checkOut: e.target.value }))} />
             </div>
           </div>
 

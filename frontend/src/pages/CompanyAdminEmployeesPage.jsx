@@ -9,8 +9,17 @@ import Modal from '../components/ui/Modal'
 import FormInput from '../components/ui/FormInput'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import EmptyState from '../components/ui/EmptyState'
+import {
+  createEmployee as createEmployeeApi,
+  deleteEmployee as deleteEmployeeApi,
+  getEmployees as getEmployeesApi,
+  getManagers as getManagersApi,
+  updateEmployee as updateEmployeeApi,
+  updateEmployeeStatus as updateEmployeeStatusApi
+} from '../api/adminEmployeeApi'
 
 const STORAGE_KEY = 'company_admin_employees_v2'
+const FORM_DRAFT_KEY = 'company_admin_employee_form_draft_v1'
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const DEPARTMENTS = [
@@ -22,7 +31,7 @@ const DEPARTMENTS = [
   { id: 'design', name: 'Design' }
 ]
 
-const MANAGERS = [
+const FALLBACK_MANAGERS = [
   { id: 'mgr-201', name: 'Anita Sharma', departmentId: 'eng' },
   { id: 'mgr-202', name: 'Ritesh Nair', departmentId: 'sales' },
   { id: 'mgr-203', name: 'Pooja Iyer', departmentId: 'product' },
@@ -78,6 +87,9 @@ const initialForm = {
   employeeId: '',
   name: '',
   email: '',
+  loginEmail: '',
+  password: '',
+  confirmPassword: '',
   phone: '',
   address: '',
   gender: '',
@@ -86,6 +98,10 @@ const initialForm = {
   designation: '',
   joiningDate: '',
   status: 'active',
+  salaryAmount: '',
+  salaryCurrency: 'INR',
+  salaryFrequency: 'monthly',
+  salaryEffectiveFrom: '',
   bankName: '',
   accountHolder: '',
   accountNumber: '',
@@ -102,8 +118,115 @@ const formatDate = (value) => {
   return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+const normalizeEmployeeRow = (item = {}) => {
+  const employeeId = String(item.employeeId || item.employeeCode || '').trim().toUpperCase()
+  const name = String(item.name || item.employeeName || item.fullName || '').trim()
+  const email = String(item.email || item.loginEmail || '').trim().toLowerCase()
+  const id = String(item.id || item._id || employeeId || email || name || '').trim()
+
+  return {
+    ...item,
+    id,
+    _id: String(item._id || id),
+    employeeId,
+    employeeCode: String(item.employeeCode || employeeId || '').trim().toUpperCase(),
+    name,
+    employeeName: String(item.employeeName || name || '').trim(),
+    fullName: String(item.fullName || name || '').trim(),
+    email,
+    loginEmail: String(item.loginEmail || email || '').trim().toLowerCase(),
+    phone: String(item.phone || '').trim(),
+    address: String(item.address || '').trim(),
+    gender: String(item.gender || '').trim(),
+    departmentId: String(item.departmentId || '').trim(),
+    departmentName: String(item.departmentName || item.department || '').trim(),
+    managerId: String(item.managerId || '').trim(),
+    managerName: String(item.managerName || '').trim(),
+    designation: String(item.designation || item.roleTitle || item.jobTitle || '').trim(),
+    roleTitle: String(item.roleTitle || item.designation || '').trim(),
+    jobTitle: String(item.jobTitle || item.designation || '').trim(),
+    joiningDate: String(item.joiningDate || '').slice(0, 10),
+    status: String(item.status || 'active').trim().toLowerCase(),
+    salaryAmount: String(item.salaryAmount || item.monthlySalary || '').trim(),
+    monthlySalary: String(item.monthlySalary || item.salaryAmount || '').trim(),
+    salaryCurrency: String(item.salaryCurrency || 'INR').trim().toUpperCase(),
+    salaryFrequency: String(item.salaryFrequency || 'monthly').trim().toLowerCase(),
+    salaryEffectiveFrom: String(item.salaryEffectiveFrom || '').slice(0, 10),
+    bankName: String(item.bankName || '').trim(),
+    accountHolder: String(item.accountHolder || '').trim(),
+    accountNumber: String(item.accountNumber || '').trim(),
+    ifsc: String(item.ifsc || '').trim().toUpperCase(),
+    emergencyName: String(item.emergencyName || '').trim(),
+    emergencyRelation: String(item.emergencyRelation || '').trim(),
+    emergencyPhone: String(item.emergencyPhone || '').trim(),
+    createdAt: item.createdAt || null,
+    updatedAt: item.updatedAt || null
+  }
+}
+
+const readEmployeeCache = () => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (!saved) return []
+    const parsed = JSON.parse(saved)
+    if (!Array.isArray(parsed)) return []
+    return parsed.map((item) => normalizeEmployeeRow(item)).filter((item) => item.employeeId && item.name)
+  } catch (_err) {
+    return []
+  }
+}
+
+const mergeEmployees = (primary = [], secondary = []) => {
+  const merged = new Map()
+  for (const item of [...primary, ...secondary]) {
+    const row = normalizeEmployeeRow(item)
+    const key = row.employeeId || row.id || row.email
+    if (!key) continue
+    merged.set(String(key).toUpperCase(), row)
+  }
+  return [...merged.values()]
+}
+
+const getDraftKey = (selectedId) => (selectedId ? `edit:${selectedId}` : 'add')
+
+const sanitizeDraftForm = (value = {}) => ({
+  ...initialForm,
+  ...value
+})
+
+const readFormDraft = (draftKey) => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(FORM_DRAFT_KEY) || '{}')
+    if (stored?.draftKey !== draftKey) return null
+    return sanitizeDraftForm(stored.form)
+  } catch (_error) {
+    return null
+  }
+}
+
+const writeFormDraft = (draftKey, form) => {
+  try {
+    localStorage.setItem(FORM_DRAFT_KEY, JSON.stringify({
+      draftKey,
+      form: sanitizeDraftForm(form),
+      savedAt: new Date().toISOString()
+    }))
+  } catch (_error) {
+    // Ignore storage failures so the employee form still works normally.
+  }
+}
+
+const clearFormDraft = () => {
+  try {
+    localStorage.removeItem(FORM_DRAFT_KEY)
+  } catch (_error) {
+    // Ignore storage cleanup failures.
+  }
+}
+
 function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', breadcrumb = ['Company Admin', 'Employees'] }) {
   const [rows, setRows] = useState([])
+  const [managers, setManagers] = useState([])
   const [loading, setLoading] = useState(true)
 
   const [searchDraft, setSearchDraft] = useState('')
@@ -124,22 +247,106 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
   const [formErrors, setFormErrors] = useState({})
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed)) {
-          setRows(parsed)
-          setLoading(false)
-          return
-        }
-      }
-    } catch (_err) {
-      // fallback to seed
+    let cancelled = false
+
+    const seedBackendFromCache = async (serverRows = [], cachedRows = []) => {
+      const serverKeys = new Set(serverRows.map((item) => String(item.employeeId || item.employeeCode || item.id || item._id || '').trim().toUpperCase()).filter(Boolean))
+      const missing = cachedRows.filter((item) => {
+        const key = String(item.employeeId || item.employeeCode || item.id || item._id || '').trim().toUpperCase()
+        return key && !serverKeys.has(key)
+      })
+
+      if (missing.length === 0) return
+
+      await Promise.all(missing.map((item) => createEmployeeApi({
+        employeeId: item.employeeId || item.employeeCode || item.id || '',
+        employeeCode: item.employeeCode || item.employeeId || item.id || '',
+        name: item.name,
+        employeeName: item.employeeName || item.name,
+        fullName: item.fullName || item.name,
+        email: item.email,
+        loginEmail: item.loginEmail || item.email,
+        phone: item.phone,
+        address: item.address || '',
+        gender: item.gender || '',
+        departmentId: item.departmentId || '',
+        departmentName: item.departmentName || '',
+        department: item.departmentName || '',
+        managerId: item.managerId || '',
+        managerName: item.managerName || '',
+        designation: item.designation || '',
+        roleTitle: item.roleTitle || item.designation || '',
+        jobTitle: item.jobTitle || item.designation || '',
+        joiningDate: item.joiningDate || '',
+        status: item.status || 'active',
+        salaryAmount: item.salaryAmount || item.monthlySalary || '',
+        monthlySalary: item.monthlySalary || item.salaryAmount || '',
+        salaryCurrency: item.salaryCurrency || 'INR',
+        salaryFrequency: item.salaryFrequency || 'monthly',
+        salaryEffectiveFrom: item.salaryEffectiveFrom || '',
+        bankName: item.bankName || '',
+        accountHolder: item.accountHolder || '',
+        accountNumber: item.accountNumber || '',
+        ifsc: item.ifsc || '',
+        emergencyName: item.emergencyName || '',
+        emergencyRelation: item.emergencyRelation || '',
+        emergencyPhone: item.emergencyPhone || '',
+        role: 'employee',
+        source: 'company-admin-cache'
+      }).catch(() => null)))
     }
 
-    setRows(initialRows)
-    setLoading(false)
+    const loadEmployees = async () => {
+      setLoading(true)
+      try {
+        const [employeeRes, managerRes, cachedRows] = await Promise.all([
+          getEmployeesApi({ limit: 1000, status: 'all' }).catch(() => null),
+          getManagersApi({ limit: 1000, status: 'all' }).catch(() => null),
+          Promise.resolve(readEmployeeCache())
+        ])
+
+        const serverRows = Array.isArray(employeeRes?.items)
+          ? employeeRes.items
+          : Array.isArray(employeeRes?.data)
+            ? employeeRes.data
+            : []
+        const serverManagers = Array.isArray(managerRes?.items)
+          ? managerRes.items
+          : Array.isArray(managerRes?.data)
+            ? managerRes.data
+            : []
+
+        const fallbackRows = serverRows.length > 0
+          ? serverRows
+          : (cachedRows.length > 0 ? cachedRows : initialRows.map((item) => normalizeEmployeeRow(item)))
+        const merged = mergeEmployees(serverRows, cachedRows.length > 0 ? cachedRows : [])
+        if (!cancelled) {
+          setRows(merged.length > 0 ? merged : fallbackRows)
+          setManagers(serverManagers.length > 0 ? serverManagers : FALLBACK_MANAGERS)
+          setLoading(false)
+        }
+
+        if (cachedRows.length > 0) {
+          await seedBackendFromCache(serverRows, cachedRows)
+        } else if (serverRows.length === 0) {
+          await seedBackendFromCache([], initialRows.map((item) => normalizeEmployeeRow(item)))
+        }
+      } catch (_err) {
+        const fallback = readEmployeeCache()
+        const nextRows = fallback.length > 0 ? fallback : initialRows.map((item) => normalizeEmployeeRow(item))
+        if (!cancelled) {
+          setRows(nextRows)
+          setManagers(FALLBACK_MANAGERS)
+          setLoading(false)
+        }
+      }
+    }
+
+    loadEmployees()
+
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => {
@@ -153,13 +360,55 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
     return () => clearTimeout(timer)
   }, [toast])
 
+  useEffect(() => {
+    if (!formOpen) return
+    writeFormDraft(getDraftKey(selected?.id), form)
+  }, [form, formOpen, selected?.id])
+
   const departmentMap = useMemo(() => Object.fromEntries(DEPARTMENTS.map((item) => [item.id, item.name])), [])
-  const managerMap = useMemo(() => Object.fromEntries(MANAGERS.map((item) => [item.id, item.name])), [])
+  const managerMap = useMemo(() => Object.fromEntries(managers.map((item) => [String(item.id || item._id), item.name])), [managers])
+
+  const buildPayload = (source = {}) => ({
+    employeeId: String(source.employeeId || '').trim().toUpperCase(),
+    employeeCode: String(source.employeeId || source.employeeCode || '').trim().toUpperCase(),
+    name: String(source.name || '').trim(),
+    employeeName: String(source.name || '').trim(),
+    fullName: String(source.name || '').trim(),
+    email: String(source.email || '').trim().toLowerCase(),
+    loginEmail: String(source.loginEmail || source.email || '').trim().toLowerCase(),
+    phone: String(source.phone || '').trim(),
+    address: String(source.address || '').trim(),
+    gender: String(source.gender || '').trim(),
+    departmentId: String(source.departmentId || '').trim(),
+    departmentName: departmentMap[source.departmentId] || String(source.departmentName || '').trim(),
+    department: departmentMap[source.departmentId] || String(source.departmentName || '').trim(),
+    managerId: String(source.managerId || '').trim(),
+    managerName: managerMap[source.managerId] || String(source.managerName || '').trim(),
+    designation: String(source.designation || '').trim(),
+    roleTitle: String(source.designation || '').trim(),
+    jobTitle: String(source.designation || '').trim(),
+    joiningDate: String(source.joiningDate || '').trim(),
+    status: String(source.status || 'active').trim().toLowerCase(),
+    salaryAmount: Number(source.salaryAmount || source.monthlySalary || 0),
+    monthlySalary: Number(source.salaryAmount || source.monthlySalary || 0),
+    salaryCurrency: String(source.salaryCurrency || 'INR').trim().toUpperCase(),
+    salaryFrequency: String(source.salaryFrequency || 'monthly').trim().toLowerCase(),
+    salaryEffectiveFrom: String(source.salaryEffectiveFrom || '').trim(),
+    bankName: String(source.bankName || '').trim(),
+    accountHolder: String(source.accountHolder || '').trim(),
+    accountNumber: String(source.accountNumber || '').trim(),
+    ifsc: String(source.ifsc || '').trim().toUpperCase(),
+    emergencyName: String(source.emergencyName || '').trim(),
+    emergencyRelation: String(source.emergencyRelation || '').trim(),
+    emergencyPhone: String(source.emergencyPhone || '').trim(),
+    role: 'employee',
+    source: 'company-admin'
+  })
 
   const visibleManagers = useMemo(() => {
-    if (departmentFilter === 'all') return MANAGERS
-    return MANAGERS.filter((item) => item.departmentId === departmentFilter)
-  }, [departmentFilter])
+    if (departmentFilter === 'all') return managers
+    return managers.filter((item) => String(item.departmentId || '') === departmentFilter)
+  }, [departmentFilter, managers])
 
   const filteredRows = useMemo(() => {
     return rows.filter((row) => {
@@ -182,17 +431,21 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
 
   const openAdd = () => {
     setSelected(null)
-    setForm(initialForm)
+    setForm(readFormDraft('add') || initialForm)
     setFormErrors({})
     setFormOpen(true)
   }
 
   const openEdit = (row) => {
     setSelected(row)
-    setForm({
+    const draftKey = getDraftKey(row.id)
+    const baseForm = {
       employeeId: row.employeeId,
       name: row.name,
       email: row.email,
+      loginEmail: row.loginEmail || row.email || '',
+      password: '',
+      confirmPassword: '',
       phone: row.phone,
       address: row.address || '',
       gender: row.gender || '',
@@ -201,6 +454,10 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
       designation: row.designation,
       joiningDate: row.joiningDate,
       status: row.status,
+      salaryAmount: row.salaryAmount || row.monthlySalary || '',
+      salaryCurrency: row.salaryCurrency || 'INR',
+      salaryFrequency: row.salaryFrequency || 'monthly',
+      salaryEffectiveFrom: row.salaryEffectiveFrom || '',
       bankName: row.bankName || '',
       accountHolder: row.accountHolder || '',
       accountNumber: row.accountNumber || '',
@@ -208,7 +465,8 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
       emergencyName: row.emergencyName || '',
       emergencyRelation: row.emergencyRelation || '',
       emergencyPhone: row.emergencyPhone || ''
-    })
+    }
+    setForm(readFormDraft(draftKey) || baseForm)
     setFormErrors({})
     setFormOpen(true)
   }
@@ -219,76 +477,85 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
     if (!form.name.trim()) next.name = 'Name is required'
     if (!form.email.trim()) next.email = 'Email is required'
     else if (!EMAIL_REGEX.test(form.email.trim())) next.email = 'Invalid email format'
-    if (!form.phone.trim()) next.phone = 'Phone is required'
-    if (!form.departmentId) next.departmentId = 'Department is required'
-    if (!form.managerId) next.managerId = 'Manager is required'
-    if (!form.designation.trim()) next.designation = 'Designation is required'
-    if (!form.joiningDate) next.joiningDate = 'Joining date is required'
+    if (!form.loginEmail.trim()) next.loginEmail = 'Login email is required'
+    else if (!EMAIL_REGEX.test(form.loginEmail.trim())) next.loginEmail = 'Invalid login email format'
+    if (!selected && !form.password.trim()) next.password = 'Password is required'
+    if (form.password.trim() && form.password.trim().length < 8) next.password = 'Password must be at least 8 characters'
+    if ((form.password || form.confirmPassword) && form.password !== form.confirmPassword) next.confirmPassword = 'Passwords do not match'
 
     const duplicateEmpId = rows.some((item) => item.employeeId.toLowerCase() === form.employeeId.trim().toLowerCase() && item.id !== selected?.id)
     if (duplicateEmpId) next.employeeId = 'Employee ID already exists'
 
     const duplicateEmail = rows.some((item) => item.email.toLowerCase() === form.email.trim().toLowerCase() && item.id !== selected?.id)
     if (duplicateEmail) next.email = 'Email already exists'
+    const duplicateLoginEmail = rows.some((item) => (item.loginEmail || '').toLowerCase() === form.loginEmail.trim().toLowerCase() && item.id !== selected?.id)
+    if (duplicateLoginEmail) next.loginEmail = 'Login email already exists'
 
-    const duplicatePhone = rows.some((item) => item.phone === form.phone.trim() && item.id !== selected?.id)
-    if (duplicatePhone) next.phone = 'Phone already exists'
+    if (form.phone.trim()) {
+      const duplicatePhone = rows.some((item) => item.phone === form.phone.trim() && item.id !== selected?.id)
+      if (duplicatePhone) next.phone = 'Phone already exists'
+    }
 
     setFormErrors(next)
     return Object.keys(next).length === 0
   }
 
-  const onSubmit = (event) => {
+  const onSubmit = async (event) => {
     event.preventDefault()
     if (!validateForm()) return
 
     const now = new Date().toISOString()
     const payload = {
-      employeeId: form.employeeId.trim().toUpperCase(),
-      name: form.name.trim(),
-      email: form.email.trim().toLowerCase(),
-      phone: form.phone.trim(),
-      address: form.address.trim(),
-      gender: form.gender,
-      departmentId: form.departmentId,
-      managerId: form.managerId,
-      designation: form.designation.trim(),
-      joiningDate: form.joiningDate,
-      status: form.status,
-      bankName: form.bankName.trim(),
-      accountHolder: form.accountHolder.trim(),
-      accountNumber: form.accountNumber.trim(),
-      ifsc: form.ifsc.trim().toUpperCase(),
-      emergencyName: form.emergencyName.trim(),
-      emergencyRelation: form.emergencyRelation.trim(),
-      emergencyPhone: form.emergencyPhone.trim(),
+      ...buildPayload(form),
+      ...(form.password.trim() ? { password: form.password.trim() } : {}),
       updatedAt: now
     }
 
-    if (selected) {
-      setRows((prev) => prev.map((item) => (item.id === selected.id ? { ...item, ...payload } : item)))
-      setToast({ type: 'success', message: 'Employee updated successfully' })
-    } else {
-      setRows((prev) => [{ id: `emp-${Date.now()}`, createdAt: now, ...payload }, ...prev])
-      setToast({ type: 'success', message: 'Employee created successfully' })
+    try {
+      if (selected?.id) {
+        const res = await updateEmployeeApi(selected.id, payload)
+        const updated = normalizeEmployeeRow(res?.item || res?.data?.item || res?.data || payload)
+        setRows((prev) => prev.map((item) => (item.id === selected.id ? { ...item, ...updated } : item)))
+        setSelected(updated)
+        setToast({ type: 'success', message: res?.message || 'Employee updated successfully' })
+      } else {
+        const res = await createEmployeeApi(payload)
+        const created = normalizeEmployeeRow(res?.item || res?.data?.item || res?.data || payload)
+        setRows((prev) => [created, ...prev])
+        setToast({ type: 'success', message: res?.message || 'Employee created successfully' })
+      }
+
+      setFormOpen(false)
+      clearFormDraft()
+      setSelected(null)
+    } catch (err) {
+      setToast({ type: 'error', message: err?.response?.data?.message || err?.message || 'Failed to save employee' })
     }
-
-    setFormOpen(false)
-    setSelected(null)
   }
 
-  const onToggleStatus = (row) => {
+  const onToggleStatus = async (row) => {
     const nextStatus = row.status === 'active' ? 'inactive' : 'active'
-    setRows((prev) => prev.map((item) => (item.id === row.id ? { ...item, status: nextStatus, updatedAt: new Date().toISOString() } : item)))
-    setToast({ type: 'success', message: `Employee ${nextStatus === 'active' ? 'activated' : 'deactivated'}` })
+    try {
+      const res = await updateEmployeeStatusApi(row.id, nextStatus)
+      const updated = normalizeEmployeeRow(res?.item || res?.data?.item || res?.data || { ...row, status: nextStatus, updatedAt: new Date().toISOString() })
+      setRows((prev) => prev.map((item) => (item.id === row.id ? { ...item, ...updated } : item)))
+      setToast({ type: 'success', message: res?.message || `Employee ${nextStatus === 'active' ? 'activated' : 'deactivated'}` })
+    } catch (err) {
+      setToast({ type: 'error', message: err?.response?.data?.message || err?.message || 'Failed to update status' })
+    }
   }
 
-  const onDelete = () => {
+  const onDelete = async () => {
     if (!selected?.id) return
-    setRows((prev) => prev.filter((item) => item.id !== selected.id))
-    setConfirmOpen(false)
-    setSelected(null)
-    setToast({ type: 'success', message: 'Employee deleted successfully' })
+    try {
+      const res = await deleteEmployeeApi(selected.id)
+      setRows((prev) => prev.filter((item) => item.id !== selected.id))
+      setConfirmOpen(false)
+      setSelected(null)
+      setToast({ type: 'success', message: res?.message || 'Employee deleted successfully' })
+    } catch (err) {
+      setToast({ type: 'error', message: err?.response?.data?.message || err?.message || 'Failed to delete employee' })
+    }
   }
 
   const exportCsv = () => {
@@ -318,6 +585,11 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
   }
+
+  const formVisibleManagers = useMemo(
+    () => managers.filter((item) => !form.departmentId || String(item.departmentId || '') === form.departmentId),
+    [form.departmentId, managers]
+  )
 
   const content = (
     <>
@@ -450,8 +722,10 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
               {formErrors.name ? <p className="error">{formErrors.name}</p> : null}
 
               <FormInput label="Work Email" value={form.email} onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))} />
+              <FormInput label="Login Email" value={form.loginEmail} onChange={(e) => setForm((prev) => ({ ...prev, loginEmail: e.target.value }))} />
               <FormInput label="Phone Number" value={form.phone} onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))} />
               {formErrors.email ? <p className="error">{formErrors.email}</p> : null}
+              {formErrors.loginEmail ? <p className="error">{formErrors.loginEmail}</p> : null}
               {formErrors.phone ? <p className="error">{formErrors.phone}</p> : null}
 
               <FilterDropdown
@@ -487,7 +761,7 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
                 onChange={(value) => setForm((prev) => ({ ...prev, managerId: value }))}
                 options={[
                   { value: '', label: 'Select Manager' },
-                  ...MANAGERS.filter((item) => !form.departmentId || item.departmentId === form.departmentId).map((item) => ({ value: item.id, label: item.name }))
+                  ...formVisibleManagers.map((item) => ({ value: String(item.id || item._id), label: item.name }))
                 ]}
               />
               {formErrors.departmentId ? <p className="error">{formErrors.departmentId}</p> : null}
@@ -503,7 +777,7 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
           <div className="company-form-section">
             <div className="company-form-section-head">
               <h4>Account Controls</h4>
-              <p>Set current employment status for access and workflows.</p>
+              <p>Set login details and employment status for access and workflows.</p>
             </div>
             <div className="form-grid company-form-grid">
               <FilterDropdown
@@ -512,6 +786,43 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
                 onChange={(value) => setForm((prev) => ({ ...prev, status: value }))}
                 options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]}
               />
+              <FormInput
+                label={selected ? 'New Password (Optional)' : 'Password'}
+                type="password"
+                value={form.password}
+                onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+              />
+              <FormInput
+                label={selected ? 'Confirm New Password' : 'Confirm Password'}
+                type="password"
+                value={form.confirmPassword}
+                onChange={(e) => setForm((prev) => ({ ...prev, confirmPassword: e.target.value }))}
+              />
+              {formErrors.password ? <p className="error">{formErrors.password}</p> : null}
+              {formErrors.confirmPassword ? <p className="error">{formErrors.confirmPassword}</p> : null}
+            </div>
+          </div>
+
+          <div className="company-form-section">
+            <div className="company-form-section-head">
+              <h4>Salary Information</h4>
+              <p>Add salary details for payroll and reporting records.</p>
+            </div>
+            <div className="form-grid company-form-grid">
+              <FormInput label="Salary Amount" type="number" value={form.salaryAmount} onChange={(e) => setForm((prev) => ({ ...prev, salaryAmount: e.target.value }))} />
+              <FilterDropdown
+                label="Currency"
+                value={form.salaryCurrency}
+                onChange={(value) => setForm((prev) => ({ ...prev, salaryCurrency: value }))}
+                options={[{ value: 'INR', label: 'INR' }, { value: 'USD', label: 'USD' }, { value: 'EUR', label: 'EUR' }]}
+              />
+              <FilterDropdown
+                label="Frequency"
+                value={form.salaryFrequency}
+                onChange={(value) => setForm((prev) => ({ ...prev, salaryFrequency: value }))}
+                options={[{ value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: 'Yearly' }, { value: 'hourly', label: 'Hourly' }]}
+              />
+              <FormInput label="Effective From" type="date" value={form.salaryEffectiveFrom} onChange={(e) => setForm((prev) => ({ ...prev, salaryEffectiveFrom: e.target.value }))} />
             </div>
           </div>
 
@@ -562,6 +873,8 @@ function CompanyAdminEmployeesPage({ embedded = false, title = 'Employees', brea
             <div className="inline-action-card"><strong>Manager ID:</strong> <span>{selected.managerId || '-'}</span></div>
             <div className="inline-action-card"><strong>Designation:</strong> <span>{selected.designation}</span></div>
             <div className="inline-action-card"><strong>Joining Date:</strong> <span>{formatDate(selected.joiningDate)}</span></div>
+            <div className="inline-action-card"><strong>Salary:</strong> <span>{selected.salaryAmount || selected.monthlySalary ? `${selected.salaryCurrency || 'INR'} ${selected.salaryAmount || selected.monthlySalary} (${selected.salaryFrequency || 'monthly'})` : '-'}</span></div>
+            <div className="inline-action-card"><strong>Salary Effective From:</strong> <span>{formatDate(selected.salaryEffectiveFrom)}</span></div>
             <div className="inline-action-card"><strong>Bank Name:</strong> <span>{selected.bankName || '-'}</span></div>
             <div className="inline-action-card"><strong>Account Holder:</strong> <span>{selected.accountHolder || '-'}</span></div>
             <div className="inline-action-card"><strong>Account Number:</strong> <span>{selected.accountNumber || '-'}</span></div>

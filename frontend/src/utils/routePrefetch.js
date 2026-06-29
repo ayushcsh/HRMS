@@ -23,7 +23,7 @@ const superAdminLoaders = {
   'Audit & Security': () => import('../pages/audit-security/AuditSecurityModulePage'),
   'Integrations': () => import('../pages/integrations/IntegrationsModulePage'),
   'AI Center': () => import('../pages/ai-center/AICenterModulePage'),
-  'Backup & Restore': () => import('../pages/backup/BackupRestoreModulePage'),
+  'Backup': () => import('../pages/backup/BackupRestoreModulePage'),
   'Reports': () => import('../pages/reports/ReportsModulePage'),
   'System Settings': () => import('../pages/settings/SystemSettingsModulePage'),
   'Feature Management': () => import('../pages/settings/FeatureManagementModulePage'),
@@ -40,12 +40,15 @@ const companyAdminLoaders = {
   '/admin/attendance': () => import('../pages/CompanyAdminAttendancePage'),
   '/admin/leaves': () => import('../pages/CompanyAdminLeavesPage'),
   '/admin/performance': () => import('../pages/CompanyAdminPerformancePage'),
-  '/admin/feedback': () => import('../pages/CompanyAdminFeedbackPage'),
-  '/admin/complaint-box': () => import('../pages/CompanyAdminComplaintBoxPage'),
-  '/admin/grievance': () => import('../pages/CompanyAdminGrievancePage'),
+  '/admin/voice': () => import('../pages/CompanyAdminVoiceCenterPage'),
+  '/admin/feedback': () => import('../pages/CompanyAdminVoiceCenterPage'),
+  '/admin/complaint-box': () => import('../pages/CompanyAdminVoiceCenterPage'),
+  '/admin/grievance': () => import('../pages/CompanyAdminVoiceCenterPage'),
   '/admin/policy': () => import('../pages/CompanyAdminPolicyPage'),
   '/admin/payroll': () => import('../pages/CompanyAdminPayrollPage'),
   '/admin/reports': () => import('../pages/CompanyAdminReportsPage'),
+  '/hr/performance': () => import('../pages/HrPerformancePage'),
+  '/hr/reports': () => import('../pages/HrReportsPage'),
   '/admin/settings': () => import('../pages/CompanyAdminSettingsPage')
 }
 

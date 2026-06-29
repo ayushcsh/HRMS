@@ -7,7 +7,7 @@ function Navbar({ onMenuToggle }) {
   const { user, logout } = useAuth()
 
   return (
-    <header className="navbar">
+    <header className="navbar superadmin-navbar">
       <button
         type="button"
         className="sidebar-toggle-btn mobile-menu-btn"
@@ -17,7 +17,7 @@ function Navbar({ onMenuToggle }) {
       >
         <Menu size={18} />
       </button>
-      <div className="navbar-actions">
+      <div className="navbar-actions navbar-actions-right">
         <NotificationDropdown role="super_admin" viewAllPath="/super-admin/notifications" viewAllLabel="Open notifications" />
         <ProfileDropdown
           user={user}

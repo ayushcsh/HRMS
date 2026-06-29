@@ -3,9 +3,11 @@ import { useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { companyAdminNavItems } from '../../data/companyAdminData'
 
-function AdminSidebar({ isCollapsed, isMobileOpen, isMobile, onToggle, onClose, onPrefetch }) {
+function AdminSidebar({ isCollapsed, isMobileOpen, isMobile, company, onToggle, onClose, onPrefetch }) {
   const [menuSearch, setMenuSearch] = useState('')
   const isCompact = !isMobile && isCollapsed
+  const companyName = company?.companyName || 'Company Admin'
+  const companyCode = company?.companyCode || ''
   const sidebarClass = useMemo(() => {
     const classes = ['sidebar', 'super-admin-sidebar']
     if (isMobileOpen) classes.push('sidebar-open')
@@ -28,7 +30,8 @@ function AdminSidebar({ isCollapsed, isMobileOpen, isMobile, onToggle, onClose, 
             <h2 className="sidebar-title">Company Admin</h2>
             {!isCompact ? (
               <div className="sidebar-workspace-meta">
-                <span className="workspace-pill">Workspace</span>
+                <span className="workspace-pill" title={companyName}>{companyName}</span>
+                {companyCode ? <span className="workspace-code">{companyCode}</span> : null}
                 <span className="workspace-status"><i /> Online</span>
               </div>
             ) : null}

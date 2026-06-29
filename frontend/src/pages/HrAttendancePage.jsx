@@ -1,13 +1,7 @@
-import ManagerAttendancePage from './manager/ManagerAttendancePage'
+import CompanyAdminAttendancePage from './CompanyAdminAttendancePage'
 
 function HrAttendancePage() {
-  return (
-    <ManagerAttendancePage
-      portalLabel="HR Portal"
-      teamTabLabel="Employee Attendance"
-      attendanceModuleLabel="Attendance"
-    />
-  )
+  return <CompanyAdminAttendancePage />
 }
 
 export default HrAttendancePage

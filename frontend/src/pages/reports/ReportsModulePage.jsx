@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
-import PageHeader from '../../components/ui/PageHeader'
-import DataTable from '../../components/ui/DataTable'
+import { Download, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { downloadReport, generateReport, listReports } from '../../api/reportsApi'
 import Button from '../../components/ui/Button'
-import FormInput from '../../components/ui/FormInput'
+import DataTable from '../../components/ui/DataTable'
 import FilterDropdown from '../../components/ui/FilterDropdown'
-import { navItems } from '../../data/dashboardData'
-import { readJsonStorage, writeJsonStorage } from '../../utils/browserStorage'
+import FormInput from '../../components/ui/FormInput'
+import PageHeader from '../../components/ui/PageHeader'
 
 const reportGroups = {
   'Business Reports': ['Tenant Reports', 'Revenue Reports', 'Subscription Reports', 'Billing Reports'],
@@ -19,55 +18,100 @@ const groupByReportType = Object.fromEntries(
 )
 
 const allTypes = Object.values(reportGroups).flat()
-const REPORTS_STORAGE_KEY = 'hrms_frontend_reports_v1'
+const formatOptions = [{ value: 'csv', label: 'CSV' }, { value: 'json', label: 'JSON' }]
 
-const seedRows = [
-  { id: 'rep-1', reportType: 'Tenant Reports', fromDate: '2026-05-01', toDate: '2026-05-31', format: 'csv', resultSummary: '24 active tenants, 2 paused tenants', dateTime: '2026-05-31T08:12:00.000Z' },
-  { id: 'rep-2', reportType: 'Support Reports', fromDate: '2026-05-01', toDate: '2026-05-31', format: 'pdf', resultSummary: '126 tickets resolved, avg closure 9.4h', dateTime: '2026-05-31T09:45:00.000Z' },
-  { id: 'rep-3', reportType: 'Security Reports', fromDate: '2026-05-01', toDate: '2026-05-31', format: 'xlsx', resultSummary: '31 blocked attempts, 0 critical breaches', dateTime: '2026-05-31T10:15:00.000Z' }
-]
+const toDateText = (value) => {
+  if (!value) return '-'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString()
+}
+
+const toDateTimeText = (value) => {
+  if (!value) return '-'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString()
+}
+
+const getDownloadFileName = (response, fallback = 'hrms-report.csv') => {
+  const disposition = response?.headers?.['content-disposition'] || ''
+  const utfMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i)
+  if (utfMatch?.[1]) return decodeURIComponent(utfMatch[1].replace(/"/g, ''))
+
+  const nameMatch = disposition.match(/filename="?([^";]+)"?/i)
+  return nameMatch?.[1] || fallback
+}
+
+const saveBlob = (blob, fileName) => {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+function ClassifiedReportTypeSelect({ value, onChange }) {
+  return (
+    <label className="form-input-wrap reports-type-select">
+      <span>Report Type</span>
+      <select className="form-input" value={value} onChange={(event) => onChange(event.target.value)}>
+        {Object.entries(reportGroups).map(([group, types]) => (
+          <optgroup key={group} label={group}>
+            {types.map((type) => (
+              <option key={type} value={type}>{type}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  )
+}
 
 function ReportsModulePage({ page }) {
-  const { pathname } = useLocation()
-  const [rows, setRows] = useState(() => {
-    const saved = readJsonStorage(REPORTS_STORAGE_KEY, null)
-    return saved?.rows?.length ? saved.rows : seedRows
-  })
+  const [rows, setRows] = useState([])
   const [toast, setToast] = useState({ type: '', message: '' })
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [format, setFormat] = useState('csv')
   const [selectedType, setSelectedType] = useState('Tenant Reports')
+  const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [downloadingId, setDownloadingId] = useState('')
 
-  const activeGroup = useMemo(() => {
-    if (!page) return 'Business Reports'
-    if (reportGroups[page]) return page
-    return groupByReportType[page] || 'Business Reports'
-  }, [page])
+  const selectedGroup = groupByReportType[selectedType] || 'Business Reports'
 
-  const allowedTypes = reportGroups[activeGroup] || reportGroups['Business Reports']
-  const reportsModule = navItems.find((item) => item.label === 'Reports')
-  const reportGroupTabs = useMemo(() => Object.entries(reportGroups).map(([group, types]) => ({
-    label: group,
-    path: reportsModule?.children.find((child) => types.includes(child.label))?.path || '',
-    active: activeGroup === group
-  })), [activeGroup, reportsModule])
-  const activeGroupChildren = useMemo(
-    () => allowedTypes.map((type) => ({
-      label: type,
-      path: reportsModule?.children.find((child) => child.label === type)?.path || ''
-    })),
-    [allowedTypes, reportsModule]
-  )
+  const showToast = (type, message) => {
+    setToast({ type, message })
+    setTimeout(() => setToast({ type: '', message: '' }), 2200)
+  }
+
+  const loadReports = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
+    try {
+      const payload = await listReports({ limit: 200 })
+      setRows(payload?.items || [])
+      if (!silent) showToast('success', 'Reports refreshed')
+    } catch (err) {
+      showToast('error', err?.response?.data?.message || 'Failed to load reports')
+      setRows([])
+    } finally {
+      if (!silent) setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     if (page && allTypes.includes(page)) {
       setSelectedType(page)
       return
     }
-    setSelectedType(allowedTypes[0])
-  }, [page, activeGroup])
+    if (page && reportGroups[page]?.[0]) {
+      setSelectedType(reportGroups[page][0])
+      return
+    }
+    setSelectedType('Tenant Reports')
+  }, [page])
 
   useEffect(() => {
     const today = new Date()
@@ -78,107 +122,133 @@ function ReportsModulePage({ page }) {
   }, [])
 
   useEffect(() => {
-    writeJsonStorage(REPORTS_STORAGE_KEY, { rows })
-  }, [rows])
+    loadReports({ silent: true })
+  }, [loadReports])
+
+  const handleDownload = async (row, { silent = false } = {}) => {
+    if (!row?.id || downloadingId) return
+    setDownloadingId(row.id)
+    try {
+      const response = await downloadReport(row.id)
+      const blob = response.data instanceof Blob
+        ? response.data
+        : new Blob([response.data], { type: response?.headers?.['content-type'] || 'application/octet-stream' })
+      saveBlob(blob, getDownloadFileName(response, row.fileName || `hrms-report.${row.format || 'csv'}`))
+      if (!silent) showToast('success', 'Report downloaded')
+    } catch (err) {
+      showToast('error', err?.response?.data?.message || 'Failed to download report')
+    } finally {
+      setDownloadingId('')
+    }
+  }
 
   const cols = [
     { key: 'reportType', label: 'Report Type' },
+    { key: 'group', label: 'Category' },
     { key: 'fromDate', label: 'From' },
     { key: 'toDate', label: 'To' },
     { key: 'format', label: 'Format' },
+    { key: 'status', label: 'Status' },
+    { key: 'rowCount', label: 'Rows' },
     { key: 'resultSummary', label: 'Summary' },
-    { key: 'dateTime', label: 'Generated At' }
+    { key: 'dateTime', label: 'Generated At' },
+    { key: 'download', label: 'Download', sortable: false }
   ]
 
   const tableRows = useMemo(() => rows
-    .filter((x) => allowedTypes.includes(x.reportType))
     .map((x) => ({
       ...x,
-      fromDate: new Date(x.fromDate).toLocaleDateString(),
-      toDate: new Date(x.toDate).toLocaleDateString(),
-      dateTime: new Date(x.dateTime).toLocaleString()
-    })), [rows, allowedTypes])
+      group: x.group || groupByReportType[x.reportType] || '-',
+      fromDate: toDateText(x.fromDate),
+      toDate: toDateText(x.toDate),
+      format: String(x.format || '').toUpperCase(),
+      rowCount: Number(x.rowCount || 0),
+      dateTime: toDateTimeText(x.dateTime),
+      download: (
+        <button
+          type="button"
+          className="report-download-btn"
+          onClick={() => handleDownload(x)}
+          disabled={downloadingId === x.id || x.status !== 'success'}
+        >
+          <Download size={15} />
+          <span>{downloadingId === x.id ? 'Downloading' : 'Download'}</span>
+        </button>
+      )
+    })), [rows, downloadingId])
 
-  const showToast = (type, message) => {
-    setToast({ type, message })
-    setTimeout(() => setToast({ type: '', message: '' }), 1600)
-  }
-
-  const runGenerate = (fmt) => {
+  const runGenerate = async (fmt) => {
     if (submitting) return
     if (!fromDate || !toDate) return showToast('error', 'Select date range')
     if (new Date(fromDate) > new Date(toDate)) return showToast('error', 'From Date cannot be after To Date')
     const normalizedFormat = String(fmt || format || '').trim().toLowerCase()
-    if (!['csv', 'pdf', 'xlsx'].includes(normalizedFormat)) return showToast('error', 'Format must be csv, pdf, or xlsx')
+    if (!['csv', 'json'].includes(normalizedFormat)) return showToast('error', 'Format must be csv or json')
 
     setSubmitting(true)
-    const next = {
-      id: `rep-${Date.now()}`,
-      reportType: selectedType,
-      fromDate,
-      toDate,
-      format: normalizedFormat,
-      resultSummary: `${selectedType} generated for selected range`,
-      dateTime: new Date().toISOString()
+    try {
+      const payload = await generateReport({
+        reportType: selectedType,
+        fromDate,
+        toDate,
+        format: normalizedFormat
+      })
+      const report = payload?.data
+      if (report) {
+        setRows((prev) => [report, ...prev.filter((item) => item.id !== report.id)])
+        await handleDownload(report, { silent: true })
+      }
+      await loadReports({ silent: true })
+      showToast('success', payload?.message || `${normalizedFormat.toUpperCase()} report generated`)
+    } catch (err) {
+      showToast('error', err?.response?.data?.message || 'Failed to generate report')
+    } finally {
+      setSubmitting(false)
     }
-    setRows((prev) => [next, ...prev])
-    showToast('success', `${normalizedFormat.toUpperCase()} report generated (frontend only)`)
-    setSubmitting(false)
   }
 
   return (
-    <section className="section-layout">
+    <section className="section-layout reports-page">
       <PageHeader
-        title={activeGroup}
-        description="Generate and export reports with group-wise frontend workspace."
-        breadcrumb={['Super Admin', 'Reports', activeGroup]}
+        title="Reports"
+        description="Generate downloadable reports from live platform data."
+        breadcrumb={['Super Admin', 'Reports']}
         primaryActionLabel="Refresh"
-        onPrimaryAction={() => showToast('success', 'Refreshed (frontend state)')}
+        onPrimaryAction={() => loadReports()}
       />
       {toast.message ? <div className={`toast toast-${toast.type}`}>{toast.message}</div> : null}
 
-      <div className="workspace-nav reports-workspace-nav" aria-label="Reports category navigation">
-        {reportGroupTabs.map((tab) => (
-          <NavLink
-            key={tab.label}
-            to={tab.path || pathname}
-            className={({ isActive }) => `workspace-nav-chip ${isActive || tab.active ? 'active' : ''}`}
-          >
-            {tab.label.toUpperCase()}
-          </NavLink>
-        ))}
-      </div>
-
-      <div className="workspace-subnav reports-workspace-subnav" aria-label="Reports module navigation">
-        {activeGroupChildren.map((item) => (
-          <NavLink
-            key={item.label}
-            to={item.path || pathname}
-            className={({ isActive }) => `workspace-nav-chip ${isActive ? 'active' : ''}`}
-          >
-            {item.label}
-          </NavLink>
-        ))}
-      </div>
-
-      <div id="reports-generator-section" className="panel">
-        <h3>Generate Report</h3>
+      <div id="reports-generator-section" className="panel reports-generator-panel">
+        <div className="reports-panel-head">
+          <h3>Generate Report</h3>
+          <span>{selectedGroup}</span>
+        </div>
         <div className="form-grid">
-          <FilterDropdown label="Report Type" value={selectedType} onChange={setSelectedType} options={allowedTypes.map((type) => ({ value: type, label: type }))} />
+          <ClassifiedReportTypeSelect value={selectedType} onChange={setSelectedType} />
           <FormInput label="From Date" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
           <FormInput label="To Date" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-          <FilterDropdown label="Format" value={format} onChange={setFormat} options={[{ value: 'csv', label: 'CSV' }, { value: 'pdf', label: 'PDF' }, { value: 'xlsx', label: 'XLSX' }]} />
+          <FilterDropdown label="Format" value={format} onChange={setFormat} options={formatOptions} />
         </div>
         <div className="actions-row reports-actions-row">
-          <Button disabled={submitting} onClick={() => runGenerate(format)}>{submitting ? 'Generating...' : 'Generate Report'}</Button>
-          <Button variant="ghost" disabled={submitting} onClick={() => runGenerate('csv')}>Export CSV</Button>
-          <Button variant="ghost" disabled={submitting} onClick={() => runGenerate('pdf')}>Export PDF</Button>
+          <Button disabled={submitting} onClick={() => runGenerate(format)}><Download size={14} /> {submitting ? 'Generating...' : 'Generate & Download'}</Button>
+          <Button variant="ghost" disabled={submitting} onClick={() => runGenerate('csv')}><Download size={14} /> Export CSV</Button>
+          <Button variant="ghost" disabled={submitting} onClick={() => runGenerate('json')}><Download size={14} /> Export JSON</Button>
+          <Button variant="ghost" disabled={loading} onClick={() => loadReports()}><RefreshCw size={14} /> Refresh</Button>
         </div>
       </div>
 
-      <div id="reports-history-section" className="panel">
-        <h3>{activeGroup} History</h3>
-        <DataTable columns={cols} rows={tableRows} showActions={false} emptyTitle={`No ${activeGroup.toLowerCase()} history found`} />
+      <div id="reports-history-section" className="panel reports-history-panel">
+        <div className="reports-panel-head">
+          <h3>Report History</h3>
+          <span>{tableRows.length} saved</span>
+        </div>
+        <DataTable
+          columns={cols}
+          rows={tableRows}
+          loading={loading}
+          showActions={false}
+          emptyTitle="No report history found"
+          emptyDescription="Generate a report to create a downloadable history record."
+        />
       </div>
     </section>
   )

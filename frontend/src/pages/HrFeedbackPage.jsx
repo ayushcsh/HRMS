@@ -6,8 +6,7 @@ import EmptyState from '../components/ui/EmptyState'
 import FilterDropdown from '../components/ui/FilterDropdown'
 import Modal from '../components/ui/Modal'
 import SearchBar from '../components/ui/SearchBar'
-
-const STORAGE_KEY = 'hr_feedback_workspace_v1'
+import { createFeedback, listFeedback, updateFeedback, updateFeedbackStatus } from '../api/feedbackApi'
 
 const statusOptions = [
   { value: 'all', label: 'All Status' },
@@ -33,32 +32,13 @@ const typeOptions = [
   { value: 'Improvement', label: 'Improvement' }
 ]
 
-const employees = [
-  { id: 'EMP001', name: 'Arjun Mehta', department: 'Engineering' },
-  { id: 'EMP002', name: 'Kritika Jain', department: 'Product' },
-  { id: 'EMP003', name: 'Naman Verma', department: 'Sales' }
-]
-
-const seedRows = [
-  {
-    id: 'hrfb-001',
-    feedbackNo: 'FDB-20260601-001',
-    employeeId: 'EMP001',
-    employeeName: 'Arjun Mehta',
-    department: 'Engineering',
-    dateSubmitted: '2026-06-01',
-    feedbackCategory: 'Work Culture',
-    feedbackType: 'Suggestion',
-    feedbackDetails: 'Weekly feedback sync can improve transparency.',
-    actionTaken: '',
-    status: 'Pending'
-  }
-]
-
-const buildNo = (rows) => {
-  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-  const count = rows.filter((x) => String(x.feedbackNo).includes(`FDB-${datePart}-`)).length + 1
-  return `FDB-${datePart}-${String(count).padStart(3, '0')}`
+const initialForm = {
+  employeeId: '',
+  feedbackCategory: 'Work Culture',
+  feedbackType: 'Suggestion',
+  feedbackDetails: '',
+  actionTaken: '',
+  status: 'Pending'
 }
 
 function HrFeedbackPage() {
@@ -74,31 +54,22 @@ function HrFeedbackPage() {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [editingId, setEditingId] = useState('')
   const [selected, setSelected] = useState(null)
-  const [form, setForm] = useState({
-    employeeId: 'EMP001',
-    feedbackCategory: 'Work Culture',
-    feedbackType: 'Suggestion',
-    feedbackDetails: ''
-  })
+  const [form, setForm] = useState(initialForm)
 
-  useEffect(() => {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw)
-        setRows(Array.isArray(parsed) ? parsed : seedRows)
-      } catch (_err) {
-        setRows(seedRows)
-      }
-    } else {
-      setRows(seedRows)
+  const loadRows = async () => {
+    setLoading(true)
+    try {
+      const res = await listFeedback('hr', { limit: 500 })
+      setRows(res?.items || res?.data || [])
+    } catch (error) {
+      setRows([])
+      setToast({ type: 'error', message: error?.response?.data?.message || 'Failed to load feedback' })
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
-  }, [])
+  }
 
-  useEffect(() => {
-    if (!loading) localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
-  }, [rows, loading])
+  useEffect(() => { loadRows() }, [])
 
   useEffect(() => {
     if (!toast) return undefined
@@ -106,14 +77,24 @@ function HrFeedbackPage() {
     return () => clearTimeout(t)
   }, [toast])
 
+  const employeeOptions = useMemo(() => {
+    const people = new Map()
+    rows.forEach((row) => {
+      const id = String(row.employeeId || row.submitterId || '').trim()
+      if (!id) return
+      people.set(id, `${row.employeeName || row.submitterName || 'User'} (${id})`)
+    })
+    return [...people.entries()].map(([value, label]) => ({ value, label }))
+  }, [rows])
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return rows.filter((r) => {
-      if (status !== 'all' && r.status !== status) return false
-      if (employee !== 'all' && r.employeeId !== employee) return false
-      if (category !== 'all' && r.feedbackCategory !== category) return false
+    return rows.filter((row) => {
+      if (status !== 'all' && row.status !== status) return false
+      if (employee !== 'all' && String(row.employeeId || row.submitterId) !== employee) return false
+      if (category !== 'all' && row.feedbackCategory !== category) return false
       if (!q) return true
-      return `${r.feedbackNo} ${r.employeeName} ${r.feedbackCategory} ${r.feedbackType} ${r.feedbackDetails}`.toLowerCase().includes(q)
+      return `${row.feedbackNo} ${row.employeeName} ${row.submitterName} ${row.feedbackCategory} ${row.feedbackType} ${row.feedbackDetails}`.toLowerCase().includes(q)
     })
   }, [rows, search, status, employee, category])
 
@@ -126,51 +107,45 @@ function HrFeedbackPage() {
 
   const openCreate = () => {
     setEditingId('')
-    setForm({ employeeId: 'EMP001', feedbackCategory: 'Work Culture', feedbackType: 'Suggestion', feedbackDetails: '' })
+    setForm(initialForm)
     setOpen(true)
   }
 
   const openEdit = (row) => {
     setEditingId(row.id)
     setForm({
-      employeeId: row.employeeId,
-      feedbackCategory: row.feedbackCategory,
-      feedbackType: row.feedbackType,
-      feedbackDetails: row.feedbackDetails
+      employeeId: row.employeeId || '',
+      feedbackCategory: row.feedbackCategory || 'Work Culture',
+      feedbackType: row.feedbackType || 'Suggestion',
+      feedbackDetails: row.feedbackDetails || '',
+      actionTaken: row.actionTaken || '',
+      status: row.status || 'Pending'
     })
     setOpen(true)
   }
 
-  const save = () => {
+  const save = async () => {
     if (!form.feedbackDetails.trim()) {
       setToast({ type: 'error', message: 'Feedback details required' })
       return
     }
-    if (editingId) {
-      setRows((prev) => prev.map((r) => (r.id === editingId ? { ...r, ...form } : r)))
-      setToast({ type: 'success', message: 'Feedback updated' })
-    } else {
-      const emp = employees.find((x) => x.id === form.employeeId) || employees[0]
-      const entry = {
-        id: `hrfb-${Date.now()}`,
-        feedbackNo: buildNo(rows),
-        employeeId: emp.id,
-        employeeName: emp.name,
-        department: emp.department,
-        dateSubmitted: new Date().toISOString().slice(0, 10),
-        feedbackCategory: form.feedbackCategory,
-        feedbackType: form.feedbackType,
-        feedbackDetails: form.feedbackDetails.trim(),
-        actionTaken: '',
-        status: 'Pending'
+
+    try {
+      if (editingId) {
+        await updateFeedback('hr', editingId, { ...form, feedbackDetails: form.feedbackDetails.trim() })
+        setToast({ type: 'success', message: 'Feedback updated' })
+      } else {
+        await createFeedback('hr', { ...form, feedbackDetails: form.feedbackDetails.trim() })
+        setToast({ type: 'success', message: 'Feedback submitted' })
       }
-      setRows((prev) => [entry, ...prev])
-      setToast({ type: 'success', message: 'Feedback submitted' })
+      setOpen(false)
+      await loadRows()
+    } catch (error) {
+      setToast({ type: 'error', message: error?.response?.data?.message || 'Failed to save feedback' })
     }
-    setOpen(false)
   }
 
-  const updateStatus = (row, nextStatus) => {
+  const changeStatus = async (row, nextStatus) => {
     const actionTaken = nextStatus === 'Reviewed'
       ? 'Reviewed by HR'
       : nextStatus === 'Implemented'
@@ -178,13 +153,13 @@ function HrFeedbackPage() {
         : nextStatus === 'Closed'
           ? 'Feedback closed by HR'
           : row.actionTaken
-    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, status: nextStatus, actionTaken } : r)))
-    setToast({ type: 'success', message: `Marked as ${nextStatus}` })
-  }
-
-  const remove = (id) => {
-    setRows((prev) => prev.filter((r) => r.id !== id))
-    setToast({ type: 'success', message: 'Feedback deleted' })
+    try {
+      await updateFeedbackStatus('hr', row.id, { status: nextStatus, actionTaken })
+      setToast({ type: 'success', message: `Marked as ${nextStatus}` })
+      await loadRows()
+    } catch (error) {
+      setToast({ type: 'error', message: error?.response?.data?.message || 'Failed to update feedback status' })
+    }
   }
 
   return (
@@ -210,29 +185,29 @@ function HrFeedbackPage() {
         <div className="filters-row admin-filters-grid">
           <div className="search-wrap">
             <label>Search</label>
-            <SearchBar value={search} onChange={setSearch} placeholder="Search by no, employee, category, details" />
+            <SearchBar value={search} onChange={setSearch} placeholder="Search by no, person, category, details" />
           </div>
-          <FilterDropdown label="Employee" value={employee} onChange={setEmployee} options={[{ value: 'all', label: 'All Employees' }, ...employees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))]} />
+          <FilterDropdown label="Person" value={employee} onChange={setEmployee} options={[{ value: 'all', label: 'All People' }, ...employeeOptions]} />
           <FilterDropdown label="Category" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All Categories' }, ...categoryOptions]} />
           <FilterDropdown label="Status" value={status} onChange={setStatus} options={statusOptions} />
         </div>
         <div className="actions-row" style={{ marginTop: 10 }}>
-          <Button variant="ghost" onClick={() => setRows((prev) => [...prev])}><RefreshCw size={14} /> Refresh</Button>
+          <Button variant="ghost" onClick={loadRows}><RefreshCw size={14} /> Refresh</Button>
         </div>
       </div>
 
       <div className="panel">
         <div className="panel-head"><h3>HR Feedback Records</h3></div>
         {loading ? <EmptyState title="Loading..." description="Please wait." /> : filtered.length === 0 ? (
-          <EmptyState title="No feedback found" description="Create or review feedback entries from HR panel." />
+          <EmptyState title="No feedback found" description="Feedback from HR, managers, and employees will appear here." />
         ) : (
           <div className="table-wrap hr-records-table">
             <table>
               <thead>
                 <tr>
                   <th>No</th>
-                  <th>Employee</th>
-                  <th>Department</th>
+                  <th>Person</th>
+                  <th>Role</th>
                   <th>Category</th>
                   <th>Status</th>
                   <th>Date</th>
@@ -243,19 +218,18 @@ function HrFeedbackPage() {
                 {filtered.map((row) => (
                   <tr key={row.id}>
                     <td>{row.feedbackNo}</td>
-                    <td>{row.employeeName}</td>
-                    <td>{row.department}</td>
+                    <td>{row.employeeName || row.submitterName}</td>
+                    <td>{row.submitterRole || '-'}</td>
                     <td>{row.feedbackCategory}</td>
-                    <td><span className={`badge badge-${row.status.toLowerCase()}`}>{row.status}</span></td>
+                    <td><span className={`badge badge-${String(row.status || '').toLowerCase()}`}>{row.status}</span></td>
                     <td>{row.dateSubmitted}</td>
                     <td>
                       <div className="table-actions">
                         <button className="text-btn action-view" onClick={() => { setSelected(row); setDetailsOpen(true) }}>View</button>
                         <button className="text-btn action-edit" onClick={() => openEdit(row)}>Edit</button>
-                        {row.status === 'Pending' ? <button className="text-btn action-review" onClick={() => updateStatus(row, 'Reviewed')}>Mark Reviewed</button> : null}
-                        {row.status === 'Reviewed' ? <button className="text-btn action-toggle" onClick={() => updateStatus(row, 'Implemented')}>Mark Implemented</button> : null}
-                        {row.status !== 'Closed' ? <button className="text-btn action-close" onClick={() => updateStatus(row, 'Closed')}>Close</button> : null}
-                        <button className="text-btn action-delete" onClick={() => remove(row.id)}>Delete</button>
+                        {row.status === 'Pending' ? <button className="text-btn action-review" onClick={() => changeStatus(row, 'Reviewed')}>Mark Reviewed</button> : null}
+                        {row.status === 'Reviewed' ? <button className="text-btn action-toggle" onClick={() => changeStatus(row, 'Implemented')}>Mark Implemented</button> : null}
+                        {row.status !== 'Closed' ? <button className="text-btn action-close" onClick={() => changeStatus(row, 'Closed')}>Close</button> : null}
                       </div>
                     </td>
                   </tr>
@@ -268,7 +242,7 @@ function HrFeedbackPage() {
 
       <Modal open={open} title={editingId ? 'Edit Feedback' : 'Add Feedback'} onClose={() => setOpen(false)}>
         <div className="modal-form">
-          <FilterDropdown label="Employee" value={form.employeeId} onChange={(value) => setForm((p) => ({ ...p, employeeId: value }))} options={employees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))} />
+          <FilterDropdown label="Person" value={form.employeeId} onChange={(value) => setForm((p) => ({ ...p, employeeId: value }))} options={[{ value: '', label: 'Current HR user' }, ...employeeOptions]} />
           <FilterDropdown label="Category" value={form.feedbackCategory} onChange={(value) => setForm((p) => ({ ...p, feedbackCategory: value }))} options={categoryOptions} />
           <FilterDropdown label="Type" value={form.feedbackType} onChange={(value) => setForm((p) => ({ ...p, feedbackType: value }))} options={typeOptions} />
           <label className="form-input-wrap">
@@ -286,8 +260,9 @@ function HrFeedbackPage() {
         {!selected ? null : (
           <div className="modal-form">
             <div className="inline-action-card"><strong>Feedback No:</strong> <span>{selected.feedbackNo}</span></div>
-            <div className="inline-action-card"><strong>Employee:</strong> <span>{selected.employeeName} ({selected.employeeId})</span></div>
-            <div className="inline-action-card"><strong>Department:</strong> <span>{selected.department}</span></div>
+            <div className="inline-action-card"><strong>Person:</strong> <span>{selected.employeeName || selected.submitterName} ({selected.employeeId || selected.submitterId})</span></div>
+            <div className="inline-action-card"><strong>Role:</strong> <span>{selected.submitterRole || '-'}</span></div>
+            <div className="inline-action-card"><strong>Department:</strong> <span>{selected.department || '-'}</span></div>
             <div className="inline-action-card"><strong>Category:</strong> <span>{selected.feedbackCategory}</span></div>
             <div className="inline-action-card"><strong>Type:</strong> <span>{selected.feedbackType}</span></div>
             <div className="inline-action-card"><strong>Status:</strong> <span>{selected.status}</span></div>

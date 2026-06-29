@@ -8,7 +8,17 @@ const statusClassByValue = {
   Implemented: 'feedback-badge feedback-badge-implemented'
 }
 
-function FeedbackTable({ rows = [], loading = false, onView, onEdit, onWithdraw, onDelete }) {
+function FeedbackTable({
+  rows = [],
+  loading = false,
+  onView,
+  onEdit,
+  onWithdraw,
+  onDelete,
+  canEdit = true,
+  canWithdraw = false,
+  canDelete = false
+}) {
   const [sortKey, setSortKey] = useState('dateSubmitted')
   const [sortDirection, setSortDirection] = useState('desc')
   const [page, setPage] = useState(1)
@@ -73,9 +83,9 @@ function FeedbackTable({ rows = [], loading = false, onView, onEdit, onWithdraw,
                 <td>
                   <div className="table-actions">
                     <button className="text-btn action-view" onClick={() => onView?.(row)}>View</button>
-                    {canManage ? <button className="text-btn action-edit" onClick={() => onEdit?.(row)}>Edit</button> : null}
-                    {canManage ? <button className="text-btn danger" onClick={() => onWithdraw?.(row)}>Withdraw</button> : null}
-                    {canManage ? <button className="text-btn danger action-delete" onClick={() => onDelete?.(row)}>Delete</button> : null}
+                    {canEdit && canManage ? <button className="text-btn action-edit" onClick={() => onEdit?.(row)}>Edit</button> : null}
+                    {canWithdraw && canManage ? <button className="text-btn danger" onClick={() => onWithdraw?.(row)}>Withdraw</button> : null}
+                    {canDelete && canManage ? <button className="text-btn danger action-delete" onClick={() => onDelete?.(row)}>Delete</button> : null}
                   </div>
                 </td>
               </tr>

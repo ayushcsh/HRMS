@@ -32,6 +32,7 @@ const adminSchema = new mongoose.Schema(
     notes: { type: String, trim: true, default: '' },
     companyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Company', default: null },
     companyIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Company' }], default: [] },
+    role: { type: String, trim: true, default: 'COMPANY_ADMIN' },
     status: { type: String, default: 'active', enum: ['active', 'inactive', 'suspended', 'locked'] },
     lastLogin: { type: Date, default: null },
     activityLogs: { type: [adminActivityLogSchema], default: [] }

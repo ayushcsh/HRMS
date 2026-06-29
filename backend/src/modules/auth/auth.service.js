@@ -21,6 +21,7 @@ const sanitizeUser = (user) => {
     id: String(user._id),
     name: user.name,
     email: user.email,
+    loginEmail: user.loginEmail || '',
     role: user.role
   }
 }
@@ -28,7 +29,7 @@ const sanitizeUser = (user) => {
 const findUserByIdentifier = async (identifier) => {
   const key = String(identifier || '').trim().toLowerCase()
   if (!key) return null
-  const or = [{ email: key }, { name: key }]
+  const or = [{ email: key }, { loginEmail: key }, { name: key }]
   if (mongoose.Types.ObjectId.isValid(key)) {
     or.push({ _id: key })
   }

@@ -114,6 +114,7 @@ function ProfileDropdown({ user, profilePath, onLogout, fallbackLabel = 'Profile
         <div className="profile-copy">
           <strong>{user?.name || fallbackLabel}</strong>
           <span>{String(user?.role || fallbackLabel).replace(/_/g, ' ')}</span>
+          {user?.email ? <small className="profile-copy-email">{user.email}</small> : null}
         </div>
         <ChevronDown size={15} className={`profile-chevron ${open ? 'open' : ''}`} />
       </button>

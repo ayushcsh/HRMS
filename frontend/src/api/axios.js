@@ -11,6 +11,13 @@ const api = axios.create({
 })
 
 const liveAdapter = axios.getAdapter ? axios.getAdapter(axios.defaults.adapter) : null
+const isNetworkFailure = (error) => {
+  if (!error) return false
+  if (error.response) return false
+  const message = String(error.message || '').toLowerCase()
+  return message.includes('network error') || message.includes('failed to fetch') || message.includes('timeout')
+}
+
 api.defaults.adapter = async (config) => {
   if (isDemoMode()) {
     return handleDemoRequest(config)
@@ -18,7 +25,7 @@ api.defaults.adapter = async (config) => {
   if (liveAdapter) {
     return liveAdapter(config)
   }
-  return handleDemoRequest(config)
+  throw new Error('No HTTP adapter is available')
 }
 
 api.interceptors.request.use((config) => {

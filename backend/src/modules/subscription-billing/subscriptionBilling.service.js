@@ -200,15 +200,23 @@ const buildInvoicePayload = (body = {}) => ({
   couponCode: String(body.couponCode || '').trim().toUpperCase()
 })
 
-const buildPaymentPayload = (body = {}) => ({
-  company: normalizeId(body.company || body.companyId),
-  invoice: normalizeId(body.invoice || body.invoiceId),
-  amount: Number(body.amount || 0),
-  method: String(body.method || 'card').trim().toLowerCase(),
-  status: String(body.status || 'completed').trim().toLowerCase(),
-  transactionRef: String(body.transactionRef || '').trim(),
-  refundedAt: body.refundedAt ? new Date(body.refundedAt) : null
-})
+const buildPaymentPayload = (body = {}) => {
+  const payload = {
+    company: normalizeId(body.company || body.companyId),
+    invoice: normalizeId(body.invoice || body.invoiceId),
+    amount: Number(body.amount || 0),
+    method: String(body.method || 'card').trim().toLowerCase(),
+    status: String(body.status || 'completed').trim().toLowerCase(),
+    transactionRef: String(body.transactionRef || '').trim(),
+    refundedAt: body.refundedAt ? new Date(body.refundedAt) : null
+  }
+
+  if (body.transactionDate !== undefined) {
+    payload.transactionDate = body.transactionDate ? new Date(body.transactionDate) : new Date()
+  }
+
+  return payload
+}
 
 const buildCouponPayload = (body = {}) => ({
   code: String(body.code || '').trim().toUpperCase(),

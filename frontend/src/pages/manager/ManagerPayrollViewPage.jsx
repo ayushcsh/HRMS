@@ -26,20 +26,7 @@ const MONTH_OPTIONS = [
 ]
 
 const fallbackPayrollRows = [
-  {
-    id: 'pay-demo-manager',
-    employeeName: 'Team Manager',
-    email: 'manager@demo.com',
-    designation: 'Manager',
-    month: '05',
-    year: String(new Date().getFullYear()),
-    grossSalary: 120000,
-    netSalary: 102000,
-    bonus: 6000,
-    deductions: 14000,
-    tax: 8000,
-    status: 'paid'
-  }
+  // Intentionally left empty so the page only shows real payroll history.
 ]
 
 const getCurrentSessionUser = () => {
@@ -81,11 +68,7 @@ function ManagerPayrollViewPage() {
         const userEmail = String(currentUser.email || '').toLowerCase()
         return (userName && rowName === userName) || (userEmail && rowEmail === userEmail)
       })
-      const selfRows = filteredToSelf.length ? filteredToSelf : (currentUser ? [{
-        ...fallbackPayrollRows[0],
-        employeeName: currentUser.name || fallbackPayrollRows[0].employeeName,
-        email: currentUser.email || fallbackPayrollRows[0].email
-      }] : [fallbackPayrollRows[0]])
+      const selfRows = filteredToSelf.length ? filteredToSelf : []
 
       setRows(selfRows.map((item) => ({
         id: item.id,
